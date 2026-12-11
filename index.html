@@ -34,6 +34,7 @@ header{background:var(--pitch);color:#fff;background-image:linear-gradient(90deg
 .rsel{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .rsel select{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3);color:#fff;max-width:260px}
 .rsel select option{color:#10201a}
+.rsel .acct{color:#fff;font-weight:600;padding:10px 6px}
 .rsel button.ghost{border-color:rgba(255,255,255,.45);color:#fff}
 nav{display:flex;gap:4px;overflow-x:auto;padding-top:6px}
 nav button{background:transparent;border-radius:8px 8px 0 0;color:rgba(255,255,255,.82);flex:none}
@@ -127,12 +128,31 @@ function localStore(){
   };
 }
 
+/* WordPress-Speicher (wenn die Seite vom onebet-Plugin ausgeliefert wird) */
+function wpApi(cfg){
+  return(m,ep,q,body)=>fetch(cfg.rest+ep+(cfg.rest.includes('?')?'&':'?')+q,{method:m,credentials:'same-origin',headers:{'X-WP-Nonce':cfg.nonce,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+    .then(async r=>{const j=await r.json().catch(()=>null);if(!r.ok)throw new Error(j?.message||('Fehler '+r.status));return j});
+}
+function wpStore(cfg){
+  const api=wpApi(cfg),subs=new Set(),refresh=()=>subs.forEach(f=>f());
+  setInterval(()=>{if(!document.hidden)refresh()},20000);
+  return{
+    collection:p=>({onSnapshot(cb,err){const f=()=>api('GET','col','path='+encodeURIComponent(p)).then(list=>cb({metadata:{fromCache:false},docs:(list||[]).map(d=>({id:d.id,exists:true,data:()=>d.data}))})).catch(e=>err&&err(e));subs.add(f);f();return()=>subs.delete(f)}}),
+    doc:p=>({set:async v=>{await api('PUT','doc','path='+encodeURIComponent(p),v);refresh()},delete:async()=>{await api('DELETE','doc','path='+encodeURIComponent(p));refresh()}})
+  };
+}
+function wpUser(cfg){
+  const api=wpApi(cfg);
+  return{id:async()=>String(cfg.me),canEdit:async()=>!!cfg.admin,profiles:async ids=>api('GET','names','ids='+encodeURIComponent(ids.join(',')))};
+}
+
 /* ---------- Daten ---------- */
 const R=()=>S.rounds[S.cur];
 const tipsOf=u=>(u===S.me&&myReady)?my:S.tips[u];
 const members=rid=>{const s=new Set(Object.keys(S.tips).filter(u=>S.tips[u]?.rounds?.[rid]));if(myReady&&my.rounds?.[rid])s.add(S.me);else if(myReady)s.delete(S.me);return[...s]};
 const joined=()=>!!(myReady&&my.rounds?.[S.cur]);
 const isAdmin=()=>!!R()&&(R().owner===S.me||S.siteAdmin);
+const canCreate=()=>!window.ONEBET||!!window.ONEBET.canCreate;
 const sc=()=>({e:4,d:3,t:2,...(R()?.scoring||{})});
 const name=u=>u===S.me?(S.names[u]&&!S.local?S.names[u]+' (du)':'Du'):(S.names[u]||'Mitspieler');
 const mlist=()=>Object.values(S.matches).sort((a,b)=>a.md-b.md||a.ko-b.ko||String(a.home).localeCompare(b.home));
@@ -239,14 +259,14 @@ function render(){
   renderTop();
   const m=$('#main');
   if(!S.ready){m.innerHTML='<div class="empty">Tipprunden werden geladen …</div>';return}
-  if(S.tab==='neu'||!Object.keys(S.rounds).length){m.innerHTML=viewCreate();return}
+  if(S.tab==='neu'||!Object.keys(S.rounds).length){m.innerHTML=canCreate()?viewCreate():'<div class="card empty">Noch keine Tipprunde vorhanden. Der Spielleiter legt sie bald an.</div>';return}
   if(!R()){m.innerHTML='<div class="empty">Tipprunde nicht gefunden.</div>';return}
   if(!joined()&&S.tab!=='tabelle'){m.innerHTML=viewJoin();return}
   m.innerHTML=({tipps:viewTips,tabelle:viewTable,uebersicht:viewAll,bonus:viewBonus,admin:viewAdmin}[S.tab]||viewTips)();
 }
 function renderTop(){
   const ids=Object.values(S.rounds).sort((a,b)=>(a.created||0)-(b.created||0));
-  $('#rsel').innerHTML=(ids.length?`<select id="roundSel" aria-label="Tipprunde wählen">${ids.map(r=>`<option value="${esc(r.id)}"${r.id===S.cur?' selected':''}>${esc(r.name)}</option>`).join('')}</select>`:'')+`<button class="ghost" data-act="tab" data-v="neu">Neue Tipprunde</button>`;
+  $('#rsel').innerHTML=(ids.length?`<select id="roundSel" aria-label="Tipprunde wählen">${ids.map(r=>`<option value="${esc(r.id)}"${r.id===S.cur?' selected':''}>${esc(r.name)}</option>`).join('')}</select>`:'')+(window.ONEBET?.links||[]).map(l=>`<a class="acct" href="${esc(l.url)}">${esc(l.label)}</a>`).join('')+(window.ONEBET?.account?`<a class="acct" href="${esc(window.ONEBET.account)}">${esc(window.ONEBET.accountLabel||'Konto')}</a>`:'')+(canCreate()?`<button class="ghost" data-act="tab" data-v="neu">Neue Tipprunde</button>`:'');
   const tabs=TABS.filter(t=>t[0]!=='admin'||isAdmin());
   $('#nav').innerHTML=R()&&S.tab!=='neu'?tabs.map(([k,l])=>`<button data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}</button>`).join(''):'';
 }
@@ -360,7 +380,7 @@ function viewAdmin(){
       <label>Name<input id="rName" value="${esc(r.name)}" maxlength="60" required></label>
       <div class="row"><label>Exakt<input id="rE" type="number" min="0" max="20" value="${s.e}" style="width:90px"></label><label>Tordifferenz<input id="rD" type="number" min="0" max="20" value="${s.d}" style="width:90px"></label><label>Tendenz<input id="rT" type="number" min="0" max="20" value="${s.t}" style="width:90px"></label></div>
       <div class="row"><button type="submit">Speichern</button><button type="button" class="danger" data-act="delround">Runde löschen</button></div>
-      <p class="small mute" style="margin:0">Mitspieler einladen: Diese Seite über „Teilen“ freigeben. Wer tippen soll, braucht Schreibrechte. ${members(S.cur).length} Mitspieler bisher.</p>
+      <p class="small mute" style="margin:0">${window.ONEBET?'Mitspieler einladen: Wer mittippen will, braucht ein Benutzerkonto auf dieser Seite.':'Mitspieler einladen: Diese Seite über „Teilen“ freigeben. Wer tippen soll, braucht Schreibrechte.'} ${members(S.cur).length} Mitspieler bisher.</p>
     </form>
   </div></div>`;
 }
@@ -455,8 +475,10 @@ document.addEventListener('submit',async e=>{
 setInterval(()=>{if(S.ready)render()},60000);
 
 /* ---------- Start ---------- */
-const fallback=setTimeout(()=>start(null,null),15000);
+if(window.ONEBET){start(wpStore(window.ONEBET),wpUser(window.ONEBET))}
+const fallback=window.ONEBET?null:setTimeout(()=>start(null,null),15000);
 (async()=>{
+  if(window.ONEBET)return;
   if(!window.claude?.use){clearTimeout(fallback);start(null,null);return}
   let db=null,user=null;
   try{[db,user]=await Promise.all([claude.use('db'),claude.use('user')])}catch(e){}

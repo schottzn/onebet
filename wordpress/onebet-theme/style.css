@@ -1,0 +1,57 @@
+/*
+Theme Name: onebet
+Description: Theme für die onebet Tipprunde: Rasengrün, Flutlicht-Weiß und Signalgelb.
+Version: 1.0.0
+Requires at least: 6.0
+Requires PHP: 7.4
+License: GPL-2.0-or-later
+Text Domain: onebet
+*/
+:root{color-scheme:light dark;--bg:light-dark(#eef2ec,#08140f);--ink:light-dark(#10201a,#e8efe9);--mute:light-dark(#566a60,#93a89c);--card:light-dark(#ffffff,#10241b);--line:light-dark(#d5ddd6,#21392e);--pitch:#0f4d34;--pitch2:#0b3d29;--acc:#ffd400}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0 0 .5em}
+h1{font-size:clamp(38px,6vw,64px)}h2{font-size:clamp(28px,4vw,40px)}h3{font-size:24px}
+a{color:inherit}
+img{max-width:100%;height:auto}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.narrow{max-width:760px}
+.pitch{background:var(--pitch);color:#fff;background-image:linear-gradient(90deg,transparent 49.8%,rgba(255,255,255,.16) 49.8% 50.2%,transparent 50.2%),repeating-linear-gradient(90deg,var(--pitch) 0 80px,var(--pitch2) 80px 160px)}
+.site-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-block:16px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff}
+.brand span{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:38px;line-height:1}
+.brand b{color:var(--acc)}
+.menu{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0;align-items:center}
+.menu a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:8px;text-decoration:none;font-weight:600;color:#fff}
+.menu a:hover,.menu .current-menu-item a{background:rgba(255,255,255,.14)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:8px;font-weight:700;text-decoration:none;background:var(--acc);color:#10201a;border:0}
+.btn.ghost{background:transparent;color:inherit;border:2px solid currentColor}
+.btn.dark{background:var(--pitch);color:#fff}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:36px;align-items:center;padding-block:48px 64px}
+.hero p{font-size:19px;max-width:34em;opacity:.92}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
+.board{background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:8px 18px}
+.board div{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.15)}
+.board div:last-child{border:0}
+.board span:first-child{text-align:right}
+.board b{font-family:"Barlow Condensed",sans-serif;font-size:28px;background:#fff;color:#10201a;border-radius:6px;padding:0 10px;min-width:72px;text-align:center}
+.board small{display:block;grid-column:1/-1;font-size:13px;opacity:.75;margin-bottom:-8px}
+.band{padding-block:56px}
+.band.alt{background:var(--card);border-block:1px solid var(--line)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:22px;list-style:none;padding:0;margin:24px 0 0;counter-reset:s}
+.steps li{counter-increment:s}
+.steps li::before{content:counter(s);display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--acc);color:#10201a;font-weight:700;margin-bottom:10px}
+.pts{display:grid;gap:10px;margin-top:20px;max-width:640px}
+.pts div{display:grid;grid-template-columns:150px minmax(0,1fr) 40px;gap:12px;align-items:center}
+.pts i{display:block;height:14px;border-radius:7px;background:var(--pitch)}
+.pts div:first-child i{background:var(--acc)}
+.pts b{font-family:"Barlow Condensed",sans-serif;font-size:26px;text-align:right}
+.content{padding-block:48px 64px}
+.content table{border-collapse:collapse;width:100%}
+.content td,.content th{border-bottom:1px solid var(--line);padding:8px;text-align:left}
+.blank{display:inline-block;min-width:12em;border-bottom:2px dotted var(--mute);color:var(--mute)}
+.site-foot{padding-block:28px;font-size:15px}
+.site-foot .wrap{display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:center}
+.site-foot .menu a{min-height:36px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media(max-width:600px){.pts div{grid-template-columns:110px minmax(0,1fr) 34px}}
