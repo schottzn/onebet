@@ -118,6 +118,24 @@ function onebet_import_fetch($source, $league, $season) {
 		: onebet_import_fetch_openligadb($league, $season);
 }
 
+/**
+ * Ergebnis nach 90 Minuten aus matchResults. Verlässlich ist resultTypeKind „After90Minutes“;
+ * ältere Antworten ohne resultTypeKind haben das Endergebnis unter resultTypeID 2.
+ */
+function onebet_import_oldb_90($results) {
+	$legacy = null;
+	foreach ((array) $results as $r) {
+		$kind = isset($r['resultTypeKind']) ? (string) $r['resultTypeKind'] : '';
+		if ($kind === 'After90Minutes') {
+			return $r;
+		}
+		if ($kind === '' && (int) ($r['resultTypeID'] ?? 0) === 2) {
+			$legacy = $r;
+		}
+	}
+	return $legacy;
+}
+
 /** Ein Spiel von OpenLigaDB in das einheitliche Format bringen (ohne Spieltag-Nummer). */
 function onebet_import_oldb_row($m, $league = '') {
 	$g = isset($m['group']) && is_array($m['group']) ? $m['group'] : array();
@@ -129,13 +147,11 @@ function onebet_import_oldb_row($m, $league = '') {
 		$ts = strtotime($m['matchDateTime'] . ' Europe/Berlin');
 	}
 	$hg = $ag = $live = null;
+	$r90 = onebet_import_oldb_90($m['matchResults'] ?? array());
 	if (!empty($m['matchIsFinished'])) {
-		// resultTypeID 2 = Endergebnis (1 = Halbzeit)
-		foreach ($m['matchResults'] ?? array() as $r) {
-			if ((int) ($r['resultTypeID'] ?? 0) === 2) {
-				$hg = (int) $r['pointsTeam1'];
-				$ag = (int) $r['pointsTeam2'];
-			}
+		if ($r90) {
+			$hg = (int) $r90['pointsTeam1'];
+			$ag = (int) $r90['pointsTeam2'];
 		}
 	} elseif ($ts && $ts <= time()) {
 		// Läuft: Zwischenstand aus dem letzten Tor
@@ -148,11 +164,9 @@ function onebet_import_oldb_row($m, $league = '') {
 			$last = end($goals);
 			$live = array('h' => (int) $last['scoreTeam1'], 'a' => (int) $last['scoreTeam2']);
 		}
-		foreach ($m['matchResults'] ?? array() as $r) {
-			// Manche Spiele haben einen fortlaufend gepflegten Endergebnis-Eintrag
-			if ((int) ($r['resultTypeID'] ?? 0) === 2 && (int) $r['pointsTeam1'] + (int) $r['pointsTeam2'] > $live['h'] + $live['a']) {
-				$live = array('h' => (int) $r['pointsTeam1'], 'a' => (int) $r['pointsTeam2']);
-			}
+		// Manche Spiele haben einen fortlaufend gepflegten Ergebnis-Eintrag
+		if ($r90 && (int) $r90['pointsTeam1'] + (int) $r90['pointsTeam2'] > $live['h'] + $live['a']) {
+			$live = array('h' => (int) $r90['pointsTeam1'], 'a' => (int) $r90['pointsTeam2']);
 		}
 	}
 	return array(
