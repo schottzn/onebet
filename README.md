@@ -8,6 +8,7 @@ Startseite, Regeln, Anmeldung/Registrierung, Impressum und Datenschutz.
 | Ordner | Was |
 | --- | --- |
 | `wordpress/onebet-theme` | Theme: Startseite, Menü, Footer, Login und Registrierung im onebet-Look |
+| `wordpress/onebet-import` | Plugin „onebet Liga-Import“: ganze Ligen samt Spielplan importieren, Live-Stände, Ergebnisse und Quoten automatisch nachtragen |
 | `wordpress/onebet` | Plugin: Tippspiel-Seite, Datenbank-Tabelle, REST-API mit Rechteprüfung, legt beim Aktivieren alle Seiten und Menüs an |
 | `index.html` | Die Tippspiel-App selbst (läuft auch allein auf claude.ai) |
 | `dist/` | Fertige ZIPs zum Hochladen |
@@ -26,6 +27,43 @@ Nach jeder Änderung an `index.html`: `./build.sh` ausführen, das kopiert die A
    schaltet die Registrierung frei (neue Konten sind „Abonnent“) und setzt die Startseite.
 6. **Impressum und Datenschutz ausfüllen**: Seiten → Impressum / Datenschutz, die gepunkteten Platzhalter ersetzen.
 7. **Erste Tipprunde anlegen**: auf der Seite „Tippspiel“ als Admin eine Runde anlegen, Spielplan einfügen, fertig.
+
+## Liga-Import, Live-Ergebnisse und Quoten
+
+Das Plugin `dist/onebet-import.zip` (braucht „onebet Tipprunde“) holt Wettbewerbe direkt aus offenen Fußball-APIs:
+
+| Quelle | Wofür | Schlüssel |
+| --- | --- | --- |
+| [OpenLigaDB](https://www.openligadb.de) | 1./2./3. Liga, DFB-Pokal, WM/EM u. a., inkl. Live-Toren | keiner |
+| [football-data.org](https://www.football-data.org) | Premier League, La Liga, Serie A, Ligue 1, Champions League, WM/EM … | kostenlos nach Registrierung |
+| [The Odds API](https://the-odds-api.com) | Quoten (Durchschnitt mehrerer Buchmacher, 1 · X · 2) | kostenlos, 500 Abfragen/Monat |
+
+Im Admin unter **Liga-Import**: Wettbewerb und Saison wählen, neue oder vorhandene Tipprunde, „Automatisch aktualisieren“ anhaken, importieren.
+
+- **Spielplan**: alle Spiele mit Spieltag und Anstoß. Zweimal am Tag abgeglichen, damit Verlegungen und neu feststehende Pokal-Paarungen ankommen.
+- **Live**: Solange ein Spiel läuft (bis 150 Minuten nach Anpfiff), wird jede Minute der Zwischenstand geholt. Die App zeigt ihn rot mit „Live“ und den Punkten, die der Tipp gerade bringen würde. Gewertet wird erst das Endergebnis.
+- **Ergebnisse**: Endergebnis nach 90 Minuten (bei football-data.org `regularTime`, wenn es Verlängerung gab). Von Hand eingetragene Ergebnisse bleiben, bis die Quelle eins liefert.
+- **Quoten**: alle 6 Stunden für kommende Spiele, Zuordnung über Anstoßzeit und Mannschaftsnamen. Werden in der Tippabgabe angezeigt.
+
+Spiele bekommen feste IDs (`ol-<id>` bzw. `fd-<id>`), ein erneuter Import legt also nichts doppelt an.
+
+### WP-CLI
+
+```sh
+wp onebet-import leagues --season=2026          # Wettbewerbe bei OpenLigaDB
+wp onebet-import import bl1 --season=2026       # neue Tipprunde mit der Bundesliga 2026/27
+wp onebet-import import PL --source=footballdata --round=<runden-id>
+wp onebet-import status
+wp onebet-import sync                           # alles sofort abgleichen
+```
+
+### Zuverlässige Live-Updates
+
+WP-Cron läuft nur, wenn jemand die Seite aufruft. Die offene Tippspiel-Seite fragt alle 20 Sekunden nach und stößt damit die Updates an. Damit es auch ohne Besucher läuft, einen Cronjob auf dem Server einrichten, z. B. bei IONOS:
+
+```sh
+* * * * * cd ~/clickandbuilds/Onebetch && php wp-cli.phar cron event run --due-now >/dev/null 2>&1
+```
 
 ## Rechte
 

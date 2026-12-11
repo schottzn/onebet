@@ -57,6 +57,7 @@ main{padding:22px 0 60px}
 .meta{font-size:13px;color:var(--mute);grid-column:1/-1;margin-bottom:-6px}
 .res{text-align:right;font-size:14px;line-height:1.25}
 .res b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:22px}
+.live{color:#d63b2f!important;font-weight:700}
 .pill{display:inline-block;border-radius:99px;padding:1px 9px;font-weight:700;font-size:13px;background:var(--bg)}
 .p4{background:var(--acc);color:#10201a}.p3{background:#9fe2b8;color:#10201a}.p2{background:#d9eadf;color:#10201a}.p0{background:var(--bg);color:var(--mute)}
 @media(max-width:560px){.match{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.res{grid-column:1/-1;text-align:center;display:flex;gap:8px;justify-content:center;align-items:center}.res b{display:inline;font-size:18px}.team{font-size:15px}.score input,.score .locked{width:46px}}
@@ -159,6 +160,8 @@ const mlist=()=>Object.values(S.matches).sort((a,b)=>a.md-b.md||a.ko-b.ko||Strin
 const mds=()=>[...new Set(mlist().map(m=>m.md))].sort((a,b)=>a-b);
 const started_=m=>Date.now()>=m.ko;
 const done=m=>m.hg!=null&&m.ag!=null;
+const live=m=>!done(m)&&m.live&&m.live.h!=null&&started_(m);
+const odds=m=>{const o=m.odds;if(!o||!(o.h>0&&o.d>0&&o.a>0))return'';const f=x=>(+x).toFixed(2).replace('.',',');return` · <span title="Durchschnittsquote: Heimsieg · Unentschieden · Auswärtssieg">Quoten ${f(o.h)} · ${f(o.d)} · ${f(o.a)}</span>`};
 const fmt=ms=>new Intl.DateTimeFormat('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(ms));
 const fmtFull=ms=>new Intl.DateTimeFormat('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(ms));
 const toLocalInput=ms=>{const d=new Date(ms),p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
@@ -314,9 +317,9 @@ function viewTips(){
   <div class="card" style="padding:0">${ms.map(m=>{
     const tp=t[m.id]||[],lk=started_(m),p=pts(tp,m,s);
     const sc_=i=>lk?`<span class="locked">${tp[i]??'–'}</span>`:`<input type="number" inputmode="numeric" min="0" max="99" data-tip="${esc(m.id)}" data-i="${i}" value="${tp[i]??''}" aria-label="${i?'Tore '+esc(m.away):'Tore '+esc(m.home)}">`;
-    return`<div class="match"><div class="meta">${fmt(m.ko)}${lk&&!done(m)?' · läuft oder wartet auf Ergebnis':''}</div>
+    return`<div class="match"><div class="meta">${fmt(m.ko)}${lk&&!done(m)?(live(m)?' · läuft':' · läuft oder wartet auf Ergebnis'):''}${odds(m)}</div>
     <div class="team h">${esc(m.home)}</div><div class="score">${sc_(0)}:${sc_(1)}</div><div class="team">${esc(m.away)}</div>
-    <div class="res">${done(m)?`<span class="small mute">Ergebnis</span><b>${m.hg}:${m.ag}</b>${pill(p,s)}`:lk?'<span class="small mute">gesperrt</span>':''}</div></div>`}).join('')}</div>`;
+    <div class="res">${done(m)?`<span class="small mute">Ergebnis</span><b>${m.hg}:${m.ag}</b>${pill(p,s)}`:lk&&live(m)?`<span class="small mute live">Live</span><b>${m.live.h}:${m.live.a}</b>${pill(pts(tp,{...m,hg:m.live.h,ag:m.live.a},s),s)}`:lk?'<span class="small mute">gesperrt</span>':''}</div></div>`}).join('')}</div>`;
 }
 function viewTable(){
   const st=standings(S.md),max=Math.max(1,...st.map(x=>x.tot));
@@ -333,7 +336,7 @@ function viewAll(){
   if(!ms.length)return`<div class="card empty">Noch keine Spiele eingetragen.</div>`;
   const st=standings(S.md);
   return mdBar()+`<p class="small mute" style="margin:-6px 0 12px">Die Tipps der anderen werden mit dem Anpfiff des jeweiligen Spiels sichtbar.</p>
-  <div class="card scroll" style="padding:0"><table><thead><tr><th>Mitspieler</th>${ms.map(m=>`<th title="${esc(m.home)} – ${esc(m.away)}">${esc(short(m.home))}<br>${esc(short(m.away))}<br><b style="color:var(--ink)">${done(m)?m.hg+':'+m.ag:'–:–'}</b></th>`).join('')}<th>Pkt</th></tr></thead><tbody>
+  <div class="card scroll" style="padding:0"><table><thead><tr><th>Mitspieler</th>${ms.map(m=>`<th title="${esc(m.home)} – ${esc(m.away)}">${esc(short(m.home))}<br>${esc(short(m.away))}<br><b style="color:var(--ink)">${done(m)?m.hg+':'+m.ag:live(m)?`<span class="live">${m.live.h}:${m.live.a}</span>`:'–:–'}</b></th>`).join('')}<th>Pkt</th></tr></thead><tbody>
   ${st.map(x=>{const t=tipsOf(x.u)?.rounds?.[S.cur]?.t||{};return`<tr><td><b>${esc(name(x.u))}</b></td>${ms.map(m=>{const tp=t[m.id];const show=started_(m)||x.u===S.me;const p=pts(tp,m,s);return`<td>${show?(tp?tp[0]+':'+tp[1]:'–'):(tp?'✓':'–')}${show&&p!=null?'<br>'+pill(p,s):''}</td>`}).join('')}<td><b>${x.mdp}</b></td></tr>`}).join('')}
   </tbody></table></div>`;
 }
