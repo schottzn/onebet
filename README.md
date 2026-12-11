@@ -59,6 +59,14 @@ wp onebet-import sync                           # alles sofort abgleichen
 
 ### Zuverlässige Live-Updates
 
+Empfohlen bei IONOS: WP-Cron abschalten und per Server-Cron laufen lassen. Sonst startet WordPress jede Minute bei einem Besucheraufruf einen zusätzlichen PHP-Prozess. In `wp-config.php` vor „That's all“ eintragen:
+
+```php
+define('DISABLE_WP_CRON', true);
+```
+
+und den Cronjob unten einrichten. Der Abgleich ist gegen parallele Läufe gesperrt, bricht nach 20 Sekunden ab und holt Live-Stände je Spieltag mit einer Abfrage (Timeout 6 Sekunden).
+
 WP-Cron läuft nur, wenn jemand die Seite aufruft. Die offene Tippspiel-Seite fragt alle 20 Sekunden nach und stößt damit die Updates an. Damit es auch ohne Besucher läuft, einen Cronjob auf dem Server einrichten, z. B. bei IONOS:
 
 ```sh

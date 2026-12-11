@@ -2,7 +2,7 @@
 /**
  * Plugin Name: onebet Liga-Import
  * Description: Importiert Fußball-Ligen mit allen Spielen in eine onebet-Tipprunde und trägt Ergebnisse und Anstoßzeiten automatisch nach. Quellen: OpenLigaDB (kostenlos, ohne Schlüssel), optional football-data.org; Quoten optional über The Odds API. Braucht das Plugin „onebet Tipprunde“.
- * Version: 1.2.0
+ * Version: 1.3.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
@@ -13,7 +13,7 @@ if (!defined('ABSPATH')) {
 	exit;
 }
 
-define('ONEBET_IMPORT_VERSION', '1.2.0');
+define('ONEBET_IMPORT_VERSION', '1.3.0');
 define('ONEBET_IMPORT_LINKS', 'onebet_import_links');
 define('ONEBET_IMPORT_KEY', 'onebet_import_fd_key');
 define('ONEBET_IMPORT_CRON', 'onebet_import_sync');
@@ -57,8 +57,8 @@ function onebet_import_current_season() {
 	return (int) current_time('n') >= 7 ? $y : $y - 1;
 }
 
-function onebet_import_http_json($url, $headers = array()) {
-	$res = wp_remote_get($url, array('timeout' => 25, 'headers' => array_merge(array('Accept' => 'application/json'), $headers)));
+function onebet_import_http_json($url, $headers = array(), $timeout = 8) {
+	$res = wp_remote_get($url, array('timeout' => $timeout, 'headers' => array_merge(array('Accept' => 'application/json'), $headers)));
 	if (is_wp_error($res)) {
 		return $res;
 	}
@@ -254,7 +254,7 @@ function onebet_import_oldb_row($m, $league = '') {
 
 function onebet_import_fetch_openligadb($league, $season) {
 	$url  = 'https://api.openligadb.de/getmatchdata/' . rawurlencode($league) . '/' . (int) $season;
-	$data = onebet_import_http_json($url);
+	$data = onebet_import_http_json($url, array(), 15);
 	if (is_wp_error($data)) {
 		return $data;
 	}
@@ -273,7 +273,8 @@ function onebet_import_fetch_openligadb($league, $season) {
 	sort($orders);
 	$map = array_flip($orders);
 	foreach ($out as &$o) {
-		$o['md'] = $map[$o['order']] + 1;
+		$o['md']  = $map[$o['order']] + 1;
+		$o['grp'] = $o['order'];
 		unset($o['order']);
 	}
 	return $out;
@@ -289,7 +290,7 @@ function onebet_import_fetch_footballdata($league, $season, $live = false) {
 		// Live: nur Spiele von gestern bis heute, eine Abfrage für die ganze Liga
 		$url .= '&dateFrom=' . gmdate('Y-m-d', time() - DAY_IN_SECONDS) . '&dateTo=' . gmdate('Y-m-d', time() + DAY_IN_SECONDS);
 	}
-	$data = onebet_import_http_json($url, array('X-Auth-Token' => $key));
+	$data = onebet_import_http_json($url, array('X-Auth-Token' => $key), $live ? 8 : 15);
 	if (is_wp_error($data)) {
 		return $data;
 	}
@@ -544,7 +545,7 @@ function onebet_import_odds($round, $sport) {
 		return new WP_Error('onebet_import_odds', $key === '' ? 'Kein Odds-API-Schlüssel eingetragen.' : 'Kein Quoten-Wettbewerb festgelegt.');
 	}
 	$url = add_query_arg(array('apiKey' => $key, 'regions' => 'eu', 'markets' => 'h2h', 'oddsFormat' => 'decimal'), 'https://api.the-odds-api.com/v4/sports/' . rawurlencode($sport) . '/odds/');
-	$res = wp_remote_get($url, array('timeout' => 25));
+	$res = wp_remote_get($url, array('timeout' => 10));
 	if (is_wp_error($res)) {
 		return $res;
 	}
@@ -684,6 +685,7 @@ function onebet_import_run($args) {
 		'round'     => $round,
 		'title'     => $matches[0]['league'],
 		'auto'      => !empty($args['auto']),
+		'groups'    => onebet_import_groups($matches),
 		'odds'      => isset($args['odds']) && $args['odds'] !== '' ? preg_replace('/[^a-z0-9_]/', '', strtolower($args['odds'])) : onebet_import_guess_odds_sport($source, $league),
 		'last_odds' => 0,
 		'odds_msg'  => '',
@@ -699,11 +701,26 @@ function onebet_import_stats_text($s, $total) {
 	return sprintf('%d Spiele, %d neu, %d neue Ergebnisse, %d geändert', $total, $s['new'], $s['res'], $s['upd']);
 }
 
+/** Spieltag => OpenLigaDB-Gruppe, damit Live-Abfragen einen ganzen Spieltag auf einmal holen. */
+function onebet_import_groups($matches) {
+	$g = array();
+	foreach ($matches as $m) {
+		if (isset($m['grp'], $m['md'])) {
+			$g[(int) $m['md']] = (int) $m['grp'];
+		}
+	}
+	return $g;
+}
+
 /** Ob für diese Verknüpfung gerade ein Ergebnis fällig sein könnte. */
 function onebet_import_due($link) {
 	global $wpdb;
-	if (time() - (int) ($link['last_sync'] ?? 0) > 12 * HOUR_IN_SECONDS) {
+	$since = time() - (int) ($link['last_sync'] ?? 0);
+	if ($since > 12 * HOUR_IN_SECONDS) {
 		return true; // Spielplanänderungen zweimal am Tag holen
+	}
+	if ($since < 10 * MINUTE_IN_SECONDS) {
+		return false; // Ergebnis-Nachfrage höchstens alle 10 Minuten (z. B. bei abgesagten Spielen ohne Ergebnis)
 	}
 	$now  = time() * 1000;
 	foreach (onebet_import_match_docs($link['round']) as $m) {
@@ -738,16 +755,35 @@ function onebet_import_sync_live(&$link) {
 		$rows = onebet_import_fetch_footballdata($link['league'], $link['season'], true);
 	} else {
 		$rows = array();
+		$docs = onebet_import_match_docs($link['round']);
+		$grps = array();
+		$solo = array();
 		foreach ($ids as $id) {
-			if (strpos($id, 'ol-') !== 0) {
-				continue;
+			$md = $docs['rounds/' . $link['round'] . '/matches/' . $id]['md'] ?? null;
+			if ($md !== null && isset($link['groups'][$md])) {
+				$grps[(int) $link['groups'][$md]] = true; // ein Abruf je Spieltag statt je Spiel
+			} elseif (strpos($id, 'ol-') === 0) {
+				$solo[] = (int) substr($id, 3);
 			}
-			$m = onebet_import_http_json('https://api.openligadb.de/getmatchdata/' . (int) substr($id, 3));
-			if (is_wp_error($m)) {
-				return $m;
+		}
+		$urls = array();
+		foreach (array_keys($grps) as $g) {
+			$urls[] = 'https://api.openligadb.de/getmatchdata/' . rawurlencode($link['league']) . '/' . (int) $link['season'] . '/' . $g;
+		}
+		foreach (array_slice($solo, 0, 3) as $mid) {
+			$urls[] = 'https://api.openligadb.de/getmatchdata/' . $mid; // ältere Verknüpfungen ohne Spieltag-Zuordnung
+		}
+		foreach (array_slice($urls, 0, 4) as $url) {
+			$data = onebet_import_http_json($url, array(), 6);
+			if (is_wp_error($data)) {
+				return $data;
 			}
-			if (!empty($m['matchID'])) {
-				$rows[] = onebet_import_oldb_row($m);
+			foreach (isset($data['matchID']) ? array($data) : $data as $m) {
+				if (!empty($m['matchID'])) {
+					$row       = onebet_import_oldb_row($m);
+					$row['md'] = null;
+					$rows[]    = $row;
+				}
 			}
 		}
 	}
@@ -763,9 +799,28 @@ function onebet_import_sync($only_key = null, $force = false) {
 	if (!onebet_import_ready()) {
 		return array();
 	}
+	// Nie zwei Abgleiche gleichzeitig (WP-Cron kann parallel starten)
+	if (!add_option('onebet_import_lock', time(), '', 'no')) {
+		if (time() - (int) get_option('onebet_import_lock') < 5 * MINUTE_IN_SECONDS) {
+			return array();
+		}
+		update_option('onebet_import_lock', time(), false);
+	}
+	try {
+		return onebet_import_sync_run($only_key, $force);
+	} finally {
+		delete_option('onebet_import_lock');
+	}
+}
+
+function onebet_import_sync_run($only_key, $force) {
 	$links = onebet_import_links();
 	$done  = array();
+	$start = microtime(true);
 	foreach ($links as $key => $link) {
+		if ($only_key === null && microtime(true) - $start > 20) {
+			break; // Rest beim nächsten Lauf, damit kein PHP-Prozess lange hängt
+		}
 		if ($only_key !== null && $key !== $only_key) {
 			continue;
 		}
@@ -801,6 +856,7 @@ function onebet_import_sync($only_key = null, $force = false) {
 			$links[$key]['ok']       = false;
 		} else {
 			$stats                    = onebet_import_apply($link['round'], $matches);
+			$links[$key]['groups']    = onebet_import_groups($matches);
 			$links[$key]['last_msg']  = onebet_import_stats_text($stats, count($matches));
 			$links[$key]['ok']        = true;
 		}
