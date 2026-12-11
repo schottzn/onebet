@@ -65,6 +65,36 @@ WP-Cron läuft nur, wenn jemand die Seite aufruft. Die offene Tippspiel-Seite fr
 * * * * * cd ~/clickandbuilds/Onebetch && php wp-cli.phar cron event run --due-now >/dev/null 2>&1
 ```
 
+## Datenbank (ab onebet 2.0)
+
+Alle Daten liegen in eigenen Tabellen der WordPress-Datenbank (bei IONOS: MariaDB), Präfix wie WordPress (meist `wp_`):
+
+| Tabelle | Inhalt | Schlüssel |
+| --- | --- | --- |
+| `onebet_rounds` | Tipprunden mit Punkteregeln (exakt, Tordifferenz, Tendenz) | `id` |
+| `onebet_matches` | Spiele: Spieltag, Anstoß (UTC), Teams, Ergebnis, Live-Stand, Quoten | `round_id, id` |
+| `onebet_members` | Wer in welcher Runde mitspielt | `round_id, user_id` |
+| `onebet_tips` | Ein Tipp pro Spieler und Spiel | `round_id, match_id, user_id` |
+| `onebet_bonus` | Bonusfragen mit Frist, Punkten und Lösung | `id` |
+| `onebet_bonus_answers` | Antworten der Spieler | `bonus_id, user_id` |
+
+Beim Update von 1.x legt das Plugin die Tabellen an und übernimmt einmalig alle Daten aus `onebet_docs`.
+Die alte Tabelle bleibt als Sicherung stehen und kann später gelöscht werden.
+
+Der Server gibt fremde Tipps erst ab Anpfiff heraus und fremde Bonus-Antworten erst nach Ablauf der Frist.
+Tipps nach Anpfiff lehnt er ab.
+
+Schnittstelle: `wp-json/onebet/v2/` (`state`, `rounds`, `rounds/<id>/matches`, `rounds/<id>/tips/<spiel>`, `bonus/<id>` …), nur für angemeldete Benutzer.
+Für andere Plugins (z. B. den Liga-Import) gibt es `onebet_doc_get()`, `onebet_doc_children()` und `onebet_doc_put()`.
+
+### Update per WP-CLI
+
+```sh
+wp plugin install https://github.com/schottzn/onebet/raw/sql-datenbank/dist/onebet-plugin.zip --force
+wp plugin install https://github.com/schottzn/onebet/raw/sql-datenbank/dist/onebet-import.zip --force   # falls der Liga-Import genutzt wird
+wp option get onebet_migrated_v1   # zeigt, wie viele Runden, Spiele und Tipps übernommen wurden
+```
+
 ## Rechte
 
 - Tippen dürfen alle angemeldeten Benutzer, jeder nur seine eigenen Tipps.

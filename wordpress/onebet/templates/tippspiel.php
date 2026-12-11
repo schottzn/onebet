@@ -15,7 +15,7 @@ nocache_headers();
 
 $onebet_user   = wp_get_current_user();
 $onebet_config = array(
-	'rest'         => esc_url_raw(rest_url('onebet/v1/')),
+	'rest'         => esc_url_raw(rest_url('onebet/v2/')),
 	'nonce'        => wp_create_nonce('wp_rest'),
 	'me'           => (string) $onebet_user->ID,
 	'admin'        => current_user_can('manage_options'),

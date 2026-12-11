@@ -2,7 +2,7 @@
 /**
  * Plugin Name: onebet Liga-Import
  * Description: Importiert Fußball-Ligen mit allen Spielen in eine onebet-Tipprunde und trägt Ergebnisse und Anstoßzeiten automatisch nach. Quellen: OpenLigaDB (kostenlos, ohne Schlüssel), optional football-data.org; Quoten optional über The Odds API. Braucht das Plugin „onebet Tipprunde“.
- * Version: 1.0.0
+ * Version: 1.1.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
@@ -13,7 +13,7 @@ if (!defined('ABSPATH')) {
 	exit;
 }
 
-define('ONEBET_IMPORT_VERSION', '1.0.0');
+define('ONEBET_IMPORT_VERSION', '1.1.0');
 define('ONEBET_IMPORT_LINKS', 'onebet_import_links');
 define('ONEBET_IMPORT_KEY', 'onebet_import_fd_key');
 define('ONEBET_IMPORT_CRON', 'onebet_import_sync');
@@ -300,17 +300,22 @@ function onebet_import_fetch_footballdata($league, $season, $live = false) {
 /* ---------- Schreiben in onebet ---------- */
 
 function onebet_import_ready() {
-	return function_exists('onebet_table') && function_exists('onebet_get');
+	// onebet 2.x: Daten in eigenen SQL-Tabellen, Zugriff über die Dokument-Funktionen des Kern-Plugins
+	return function_exists('onebet_doc_put') && function_exists('onebet_doc_children') && function_exists('onebet_get');
 }
 
 function onebet_import_put($path, $data) {
-	global $wpdb;
-	$wpdb->replace(onebet_table(), array(
-		'path'    => $path,
-		'parent'  => substr($path, 0, strrpos($path, '/')),
-		'data'    => wp_json_encode((object) $data),
-		'updated' => time(),
-	), array('%s', '%s', '%s', '%d'));
+	onebet_doc_put($path, $data);
+}
+
+/** Spiele einer Runde: Pfad => Dokument */
+function onebet_import_match_docs($round) {
+	$prefix = 'rounds/' . $round . '/matches';
+	$out    = array();
+	foreach (onebet_doc_children($prefix) as $id => $doc) {
+		$out[$prefix . '/' . $id] = $doc;
+	}
+	return $out;
 }
 
 /** Legt eine neue Tipprunde an und gibt ihre ID zurück. */
@@ -323,6 +328,9 @@ function onebet_import_create_round($name, $owner) {
 		'scoring' => array('e' => 4, 'd' => 3, 't' => 2),
 		'bonus'   => array(),
 	));
+	if (function_exists('onebet_member_add') && $owner) {
+		onebet_member_add($id, (int) $owner);
+	}
 	return $id;
 }
 
@@ -333,9 +341,8 @@ function onebet_import_rounds() {
 	if (!onebet_import_ready()) {
 		return $out;
 	}
-	foreach ($wpdb->get_results($wpdb->prepare('SELECT path, data FROM ' . onebet_table() . ' WHERE parent = %s', 'rounds')) as $r) {
-		$d = json_decode($r->data, true);
-		$out[substr($r->path, 7)] = isset($d['name']) ? $d['name'] : substr($r->path, 7);
+	foreach (onebet_doc_children('rounds') as $id => $d) {
+		$out[$id] = isset($d['name']) ? $d['name'] : $id;
 	}
 	asort($out);
 	return $out;
@@ -350,8 +357,8 @@ function onebet_import_apply($round, $matches) {
 	global $wpdb;
 	$prefix = 'rounds/' . $round . '/matches';
 	$have   = array();
-	foreach ($wpdb->get_results($wpdb->prepare('SELECT path, data FROM ' . onebet_table() . ' WHERE parent = %s', $prefix)) as $r) {
-		$have[substr($r->path, strlen($prefix) + 1)] = json_decode($r->data, true);
+	foreach (onebet_doc_children($prefix) as $mid => $doc) {
+		$have[$mid] = $doc;
 	}
 	$stats = array('new' => 0, 'upd' => 0, 'res' => 0);
 	foreach ($matches as $m) {
@@ -480,10 +487,9 @@ function onebet_import_apply_odds($round, $events) {
 	$prefix  = 'rounds/' . $round . '/matches';
 	$now     = time() * 1000;
 	$matches = array();
-	foreach ($wpdb->get_results($wpdb->prepare('SELECT path, data FROM ' . onebet_table() . ' WHERE parent = %s', $prefix)) as $r) {
-		$m = json_decode($r->data, true);
+	foreach (onebet_import_match_docs($round) as $path => $m) {
 		if (isset($m['ko']) && $m['ko'] > $now) {
-			$matches[$r->path] = $m;
+			$matches[$path] = $m;
 		}
 	}
 	// Durchschnittsquote je Ereignis
@@ -626,9 +632,7 @@ function onebet_import_due($link) {
 		return true; // Spielplanänderungen zweimal am Tag holen
 	}
 	$now  = time() * 1000;
-	$rows = $wpdb->get_col($wpdb->prepare('SELECT data FROM ' . onebet_table() . ' WHERE parent = %s', 'rounds/' . $link['round'] . '/matches'));
-	foreach ($rows as $json) {
-		$m = json_decode($json, true);
+	foreach (onebet_import_match_docs($link['round']) as $m) {
 		// Anpfiff mehr als 105 Minuten her, aber höchstens 3 Tage, und noch kein Ergebnis
 		if (isset($m['ko']) && ($m['hg'] ?? null) === null && $now - $m['ko'] > 105 * 60000 && $now - $m['ko'] < 3 * DAY_IN_SECONDS * 1000) {
 			return true;
@@ -642,10 +646,9 @@ function onebet_import_live_ids($round) {
 	global $wpdb;
 	$now = time() * 1000;
 	$ids = array();
-	foreach ($wpdb->get_results($wpdb->prepare('SELECT path, data FROM ' . onebet_table() . ' WHERE parent = %s', 'rounds/' . $round . '/matches')) as $r) {
-		$m = json_decode($r->data, true);
+	foreach (onebet_import_match_docs($round) as $path => $m) {
 		if (isset($m['ko']) && ($m['hg'] ?? null) === null && $m['ko'] <= $now + 60000 && $now - $m['ko'] < 150 * 60000) {
-			$ids[] = substr($r->path, strrpos($r->path, '/') + 1);
+			$ids[] = substr($path, strrpos($path, '/') + 1);
 		}
 	}
 	return $ids;
