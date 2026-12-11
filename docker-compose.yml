@@ -35,6 +35,7 @@ services:
       - wp:/var/www/html
       - ./wordpress/onebet:/var/www/html/wp-content/plugins/onebet:ro
       - ./wordpress/onebet-theme:/var/www/html/wp-content/themes/onebet-theme:ro
+      - ./wordpress/onebet-import:/var/www/html/wp-content/plugins/onebet-import:ro
 
   # Einmalige Einrichtung: WordPress installieren, onebet aktivieren, Tippspiel als Startseite
   setup:
@@ -55,6 +56,7 @@ services:
       - wp:/var/www/html
       - ./wordpress/onebet:/var/www/html/wp-content/plugins/onebet:ro
       - ./wordpress/onebet-theme:/var/www/html/wp-content/themes/onebet-theme:ro
+      - ./wordpress/onebet-import:/var/www/html/wp-content/plugins/onebet-import:ro
       - ./docker/setup.sh:/setup.sh:ro
     entrypoint: ["sh", "/setup.sh"]
     restart: "no"
