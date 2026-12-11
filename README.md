@@ -1,4 +1,4 @@
-# onebet – Volltreffer Tipprunde
+# onebet Tipprunde
 
 Eigenes Fußball-Tippspiel: Tipprunden anlegen, Spiele eintragen (einzeln oder als Liste), tippen bis Anpfiff,
 Punkte für exaktes Ergebnis / Tordifferenz / Tendenz, Tabelle, Tipp-Übersicht aller Mitspieler und Bonusfragen.
