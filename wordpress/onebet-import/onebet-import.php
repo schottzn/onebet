@@ -2,7 +2,7 @@
 /**
  * Plugin Name: onebet Liga-Import
  * Description: Importiert Fußball-Ligen mit allen Spielen in eine onebet-Tipprunde und trägt Ergebnisse und Anstoßzeiten automatisch nach. Quellen: OpenLigaDB (kostenlos, ohne Schlüssel), optional football-data.org; Quoten optional über The Odds API. Braucht das Plugin „onebet Tipprunde“.
- * Version: 1.1.0
+ * Version: 1.2.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
@@ -13,7 +13,7 @@ if (!defined('ABSPATH')) {
 	exit;
 }
 
-define('ONEBET_IMPORT_VERSION', '1.1.0');
+define('ONEBET_IMPORT_VERSION', '1.2.0');
 define('ONEBET_IMPORT_LINKS', 'onebet_import_links');
 define('ONEBET_IMPORT_KEY', 'onebet_import_fd_key');
 define('ONEBET_IMPORT_CRON', 'onebet_import_sync');
@@ -76,12 +76,17 @@ function onebet_import_http_json($url, $headers = array()) {
 
 /** Alle Fußball-Wettbewerbe von OpenLigaDB (einen Tag zwischengespeichert). */
 function onebet_import_openligadb_leagues($force = false) {
-	$cached = get_transient('onebet_import_oldb_leagues');
-	if (!$force && is_array($cached)) {
-		return $cached;
+	$cached = get_option('onebet_import_oldb_leagues');
+	if (!$force && is_array($cached) && isset($cached['t'], $cached['list'])) {
+		// Erfolg einen Tag, Fehler eine Stunde merken, damit die Admin-Seite nicht jedes Mal wartet
+		$ttl = $cached['list'] === null ? HOUR_IN_SECONDS : DAY_IN_SECONDS;
+		if (time() - $cached['t'] < $ttl) {
+			return $cached['list'] === null ? new WP_Error('onebet_import_leagues', (string) ($cached['err'] ?? 'nicht erreichbar')) : $cached['list'];
+		}
 	}
 	$data = onebet_import_http_json('https://api.openligadb.de/getavailableleagues');
 	if (is_wp_error($data)) {
+		update_option('onebet_import_oldb_leagues', array('t' => time(), 'list' => null, 'err' => $data->get_error_message()), false);
 		return $data;
 	}
 	$out = array();
@@ -104,8 +109,72 @@ function onebet_import_openligadb_leagues($force = false) {
 	usort($out, function ($a, $b) {
 		return $b['season'] - $a['season'] ?: strcasecmp($a['name'], $b['name']);
 	});
-	set_transient('onebet_import_oldb_leagues', $out, DAY_IN_SECONDS);
+	update_option('onebet_import_oldb_leagues', array('t' => time(), 'list' => $out), false);
 	return $out;
+}
+
+/** Ligenname ohne Saison, z. B. „1. Fußball-Bundesliga“. */
+function onebet_import_league_name($name) {
+	$n = trim(preg_replace('/\s*(\d{4}\s*\/\s*\d{2,4}|\d{4})\s*$/u', '', (string) $name));
+	return mb_substr($n !== '' ? $n : (string) $name, 0, 80);
+}
+
+/**
+ * Übersichtliche Auswahl der Wettbewerbe, gruppiert. Funktioniert auch ohne Verbindung zu OpenLigaDB.
+ * [{group, items: [{source, code, season, name}]}]
+ */
+function onebet_import_catalog() {
+	$s      = onebet_import_current_season();
+	$sl     = $s . '/' . substr((string) ($s + 1), 2);
+	$list   = onebet_import_openligadb_leagues();
+	$list   = is_array($list) ? $list : array();
+	$has    = function ($code, $season) use ($list) {
+		foreach ($list as $l) {
+			if (strcasecmp($l['shortcut'], $code) === 0 && $l['season'] === $season) {
+				return true;
+			}
+		}
+		return false;
+	};
+	$item = function ($source, $code, $season, $name) {
+		return array('source' => $source, 'code' => $code, 'season' => (int) $season, 'name' => $name);
+	};
+	$groups = array();
+
+	$de = array(
+		$item('openligadb', 'bl1', $s, '1. Bundesliga ' . $sl),
+		$item('openligadb', 'bl2', $s, '2. Bundesliga ' . $sl),
+		$item('openligadb', 'bl3', $s, '3. Liga ' . $sl),
+		$item('openligadb', 'dfb', $s, 'DFB-Pokal ' . $sl),
+	);
+	// Neue Saison schon angelegt (Sommerpause)? Dann zusätzlich anbieten.
+	if ($has('bl1', $s + 1)) {
+		$nl = ($s + 1) . '/' . substr((string) ($s + 2), 2);
+		$de[] = $item('openligadb', 'bl1', $s + 1, '1. Bundesliga ' . $nl);
+		$de[] = $item('openligadb', 'bl2', $s + 1, '2. Bundesliga ' . $nl);
+	}
+	$groups[] = array('group' => 'Deutschland', 'items' => $de);
+
+	$int = array($item('openligadb', 'ucl', $s, 'Champions League ' . $sl));
+	// Turniere (WM, EM) aus der OpenLigaDB-Liste: nur die offiziellen Kürzel, gleiche Namen nur einmal
+	$seen = array();
+	foreach ($list as $l) {
+		$nm = trim($l['name']);
+		if ($l['season'] >= $s && preg_match('/^(wm|em)\d{2,4}$/i', $l['shortcut']) && !isset($seen[$nm])) {
+			$seen[$nm] = true;
+			$int[]     = $item('openligadb', $l['shortcut'], $l['season'], $nm);
+		}
+	}
+	$groups[] = array('group' => 'International', 'items' => $int);
+
+	if (trim((string) get_option(ONEBET_IMPORT_KEY, '')) !== '') {
+		$fd = array();
+		foreach (onebet_import_presets()['footballdata'] as $code => $name) {
+			$fd[] = $item('footballdata', $code, $s, in_array($code, array('EC', 'WC'), true) ? $name : $name . ' ' . $sl);
+		}
+		$groups[] = array('group' => 'Weitere Ligen (football-data.org)', 'items' => $fd);
+	}
+	return $groups;
 }
 
 /**
@@ -319,9 +388,10 @@ function onebet_import_match_docs($round) {
 }
 
 /** Legt eine neue Tipprunde an und gibt ihre ID zurück. */
-function onebet_import_create_round($name, $owner) {
+function onebet_import_create_round($name, $owner, $league = '') {
 	$id = strtolower(wp_generate_password(12, false, false));
 	onebet_import_put('rounds/' . $id, array(
+		'league'  => onebet_import_league_name($league),
 		'name'    => mb_substr($name, 0, 80),
 		'owner'   => (string) $owner,
 		'created' => time() * 1000,
@@ -375,6 +445,10 @@ function onebet_import_apply($round, $matches) {
 		$doc['ko']   = (int) $m['ko'];
 		$doc['home'] = mb_substr($m['home'], 0, 40);
 		$doc['away'] = mb_substr($m['away'], 0, 40);
+		// Liga je Spiel (onebet ab 2.1); bei älteren Kern-Versionen fehlt der Schlüssel, dann nicht setzen
+		if (!empty($m['league']) && ($old === null || array_key_exists('league', $old))) {
+			$doc['league'] = onebet_import_league_name($m['league']);
+		}
 		if ($m['hg'] !== null && $m['ag'] !== null) {
 			$doc['hg'] = $m['hg'];
 			$doc['ag'] = $m['ag'];
@@ -576,7 +650,7 @@ function onebet_import_run($args) {
 		return new WP_Error('onebet_import_missing', 'Das Plugin „onebet Tipprunde“ ist nicht aktiv.');
 	}
 	$source = $args['source'] === 'footballdata' ? 'footballdata' : 'openligadb';
-	$league = preg_replace('/[^A-Za-z0-9_.-]/', '', (string) $args['league']);
+	$league = preg_replace('/[^\p{L}\p{N}_.-]/u', '', (string) $args['league']);
 	$season = (int) $args['season'];
 	if ($league === '' || $season < 1900) {
 		return new WP_Error('onebet_import_args', 'Bitte Liga und Saison angeben.');
@@ -597,7 +671,7 @@ function onebet_import_run($args) {
 				$name .= ' ' . $season . '/' . substr((string) ($season + 1), 2);
 			}
 		}
-		$round = onebet_import_create_round($name, $args['owner'] ?? get_current_user_id());
+		$round = onebet_import_create_round($name, $args['owner'] ?? get_current_user_id(), $matches[0]['league']);
 	}
 	$stats = onebet_import_apply($round, $matches);
 
@@ -788,19 +862,16 @@ add_action('admin_post_onebet_import', function () {
 	$err = false;
 
 	if ($do === 'import') {
-		$source = sanitize_key($_POST['source'] ?? 'openligadb');
-		$league = sanitize_text_field(wp_unslash($_POST['league_' . $source] ?? ''));
 		$custom = sanitize_text_field(wp_unslash($_POST['league_custom'] ?? ''));
-		if ($custom !== '') {
-			$league = $custom;
-		}
-		// OpenLigaDB-Liste liefert „kürzel|saison“
 		$season = (int) ($_POST['season'] ?? 0);
-		if (strpos($league, '|') !== false) {
-			list($league, $s) = explode('|', $league, 2);
-			if (!$season) {
-				$season = (int) $s;
-			}
+		if ($custom !== '') {
+			$source = sanitize_key($_POST['custom_source'] ?? 'openligadb');
+			$league = $custom;
+		} else {
+			$parts  = explode('|', sanitize_text_field(wp_unslash($_POST['comp'] ?? '')));
+			$source = $parts[0] ?? 'openligadb';
+			$league = $parts[1] ?? '';
+			$season = (int) ($parts[2] ?? 0);
 		}
 		$res = onebet_import_run(array(
 			'odds'   => sanitize_text_field(wp_unslash($_POST['odds'] ?? '')),
@@ -885,38 +956,28 @@ function onebet_import_page() {
 		<form method="post" action="<?php echo $post; ?>">
 			<?php $form('import'); ?>
 			<table class="form-table" role="presentation">
-				<tr><th scope="row">Quelle</th><td>
-					<label><input type="radio" name="source" value="openligadb" checked> OpenLigaDB (kostenlos, deutsche Ligen, Pokal, WM/EM)</label><br>
-					<label><input type="radio" name="source" value="footballdata" <?php disabled($key === ''); ?>> football-data.org (internationale Ligen<?php echo $key === '' ? ', erst API-Schlüssel unten eintragen' : ''; ?>)</label>
-				</td></tr>
-				<tr><th scope="row"><label for="ol">Wettbewerb OpenLigaDB</label></th><td>
-					<select name="league_openligadb" id="ol" style="max-width:100%">
-						<?php if (is_array($oldb) && $oldb) : ?>
-							<?php foreach ($oldb as $l) : ?>
-								<option value="<?php echo esc_attr($l['shortcut'] . '|' . $l['season']); ?>" <?php selected($l['shortcut'] === 'bl1' && $l['season'] === $season); ?>><?php echo esc_html($l['name'] . ' (' . $l['shortcut'] . ', ' . $l['season'] . ')'); ?></option>
-							<?php endforeach; ?>
-						<?php else : ?>
-							<?php foreach ($presets['openligadb'] as $c => $n) : ?>
-								<option value="<?php echo esc_attr($c); ?>"><?php echo esc_html($n . ' (' . $c . ')'); ?></option>
-							<?php endforeach; ?>
-						<?php endif; ?>
-					</select>
-					<?php if (is_wp_error($oldb)) : ?><p class="description">Ligaliste nicht geladen (<?php echo esc_html($oldb->get_error_message()); ?>), Auswahl gekürzt.</p><?php endif; ?>
-				</td></tr>
-				<tr><th scope="row"><label for="fd">Wettbewerb football-data.org</label></th><td>
-					<select name="league_footballdata" id="fd">
-						<?php foreach ($presets['footballdata'] as $c => $n) : ?>
-							<option value="<?php echo esc_attr($c); ?>"><?php echo esc_html($n . ' (' . $c . ')'); ?></option>
+				<tr><th scope="row"><label for="comp">Wettbewerb</label></th><td>
+					<select name="comp" id="comp" style="min-width:320px">
+						<?php foreach (onebet_import_catalog() as $g) : ?>
+							<optgroup label="<?php echo esc_attr($g['group']); ?>">
+								<?php foreach ($g['items'] as $it) : ?>
+									<option value="<?php echo esc_attr($it['source'] . '|' . $it['code'] . '|' . $it['season']); ?>"><?php echo esc_html($it['name']); ?></option>
+								<?php endforeach; ?>
+							</optgroup>
 						<?php endforeach; ?>
 					</select>
-					<p class="description">Der kostenlose Zugang umfasst diese Wettbewerbe.</p>
+					<?php if ($key === '') : ?><p class="description">Premier League, La Liga, Serie A usw.: unten einen kostenlosen Schlüssel von football-data.org eintragen.</p><?php endif; ?>
 				</td></tr>
-				<tr><th scope="row"><label for="lc">Oder Kürzel direkt</label></th><td>
-					<input type="text" name="league_custom" id="lc" class="regular-text" placeholder="z. B. bl1, dfb, em2028, PL">
-				</td></tr>
-				<tr><th scope="row"><label for="se">Saison</label></th><td>
-					<input type="number" name="season" id="se" min="2000" max="2100" placeholder="<?php echo esc_attr($season); ?>">
-					<p class="description">Startjahr der Saison, z. B. <?php echo esc_html($season . ' für ' . $season . '/' . substr((string) ($season + 1), 2)); ?>. Leer lassen: bei OpenLigaDB die Saison aus der Liste, sonst <?php echo esc_html($season); ?>.</p>
+				<tr><th scope="row"><label for="lc">Anderer Wettbewerb</label></th><td>
+					<input type="text" name="league_custom" id="lc" list="oldb-list" class="regular-text" placeholder="Kürzel suchen, z. B. dfb, wm26, ucl">
+					<input type="number" name="season" id="se" min="2000" max="2100" placeholder="Saison <?php echo esc_attr($season); ?>" style="width:130px">
+					<select name="custom_source"><option value="openligadb">OpenLigaDB</option><option value="footballdata">football-data.org</option></select>
+					<datalist id="oldb-list">
+						<?php if (is_array($oldb)) : foreach (array_slice($oldb, 0, 400) as $l) : ?>
+							<option value="<?php echo esc_attr($l['shortcut']); ?>"><?php echo esc_html($l['name'] . ' (' . $l['season'] . ')'); ?></option>
+						<?php endforeach; endif; ?>
+					</datalist>
+					<p class="description">Nur ausfüllen, wenn der Wettbewerb oben fehlt. Saison = Startjahr (<?php echo esc_html($season . ' für ' . $season . '/' . substr((string) ($season + 1), 2)); ?>).<?php echo is_wp_error($oldb) ? ' Die Ligaliste von OpenLigaDB war nicht abrufbar: ' . esc_html($oldb->get_error_message()) . '.' : ''; ?></p>
 				</td></tr>
 				<tr><th scope="row"><label for="rd">In Tipprunde</label></th><td>
 					<select name="round" id="rd">
@@ -982,6 +1043,53 @@ function onebet_import_page() {
 	</div>
 	<?php
 }
+
+/* ---------- REST für die App: Liga auswählen, Runde daraus anlegen ---------- */
+
+add_action('rest_api_init', function () {
+	register_rest_route('onebet/v1', '/import/leagues', array(
+		'methods'             => 'GET',
+		'permission_callback' => function () {
+			return is_user_logged_in();
+		},
+		'callback'            => function () {
+			return onebet_import_catalog();
+		},
+	));
+	register_rest_route('onebet/v1', '/import/round', array(
+		'methods'             => 'POST',
+		'permission_callback' => function () {
+			return is_user_logged_in() && function_exists('onebet_can_create') && onebet_can_create();
+		},
+		'callback'            => function (WP_REST_Request $req) {
+			$source = (string) $req->get_param('source') === 'footballdata' ? 'footballdata' : 'openligadb';
+			// Nur Wettbewerbe aus der Auswahl, damit niemand beliebige Abfragen auslöst
+			$ok = false;
+			foreach (onebet_import_catalog() as $g) {
+				foreach ($g['items'] as $it) {
+					if ($it['source'] === $source && $it['code'] === (string) $req->get_param('code') && $it['season'] === (int) $req->get_param('season')) {
+						$ok = true;
+					}
+				}
+			}
+			if (!$ok && !current_user_can('manage_options')) {
+				return new WP_Error('onebet_import_comp', 'Diesen Wettbewerb gibt es nicht in der Auswahl.', array('status' => 400));
+			}
+			$res = onebet_import_run(array(
+				'source' => $source,
+				'league' => (string) $req->get_param('code'),
+				'season' => (int) $req->get_param('season'),
+				'name'   => sanitize_text_field((string) $req->get_param('name')),
+				'owner'  => get_current_user_id(),
+				'auto'   => true,
+			));
+			if (is_wp_error($res)) {
+				return new WP_Error($res->get_error_code(), $res->get_error_message(), array('status' => 502));
+			}
+			return array('round' => $res['round'], 'league' => onebet_import_league_name($res['title']), 'message' => $res['last_msg']);
+		},
+	));
+});
 
 /* ---------- WP-CLI: wp onebet-import ... ---------- */
 
