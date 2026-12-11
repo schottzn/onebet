@@ -22,6 +22,7 @@ $onebet_config = array(
 	'canCreate'    => onebet_can_create(),
 	'account'      => html_entity_decode(wp_logout_url(home_url('/'))),
 	'accountLabel' => 'Abmelden',
+	'importRest'   => function_exists('onebet_import_ready') ? esc_url_raw(rest_url('onebet/v1/import/')) : '',
 	'links'        => array_values(array_filter(array(
 		array('label' => 'Start', 'url' => home_url('/')),
 		get_page_by_path('regeln') ? array('label' => 'Regeln', 'url' => get_permalink(get_page_by_path('regeln'))) : null,

@@ -71,8 +71,8 @@ Alle Daten liegen in eigenen Tabellen der WordPress-Datenbank (bei IONOS: MariaD
 
 | Tabelle | Inhalt | Schlüssel |
 | --- | --- | --- |
-| `onebet_rounds` | Tipprunden mit Punkteregeln (exakt, Tordifferenz, Tendenz) | `id` |
-| `onebet_matches` | Spiele: Spieltag, Anstoß (UTC), Teams, Ergebnis, Live-Stand, Quoten | `round_id, id` |
+| `onebet_rounds` | Tipprunden mit Liga und Punkteregeln (exakt, Tordifferenz, Tendenz) | `id` |
+| `onebet_matches` | Spiele: Liga, Spieltag, Anstoß (UTC), Teams, Ergebnis, Live-Stand, Quoten | `round_id, id` |
 | `onebet_members` | Wer in welcher Runde mitspielt | `round_id, user_id` |
 | `onebet_tips` | Ein Tipp pro Spieler und Spiel | `round_id, match_id, user_id` |
 | `onebet_bonus` | Bonusfragen mit Frist, Punkten und Lösung | `id` |

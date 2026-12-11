@@ -50,13 +50,15 @@ function onebet_db_upgrade() {
 	dbDelta('CREATE TABLE ' . onebet_t('rounds') . " (
 		id varchar(40) NOT NULL,
 		name varchar(80) NOT NULL,
+		league varchar(80) DEFAULT NULL,
 		owner_id bigint(20) unsigned NOT NULL DEFAULT 0,
 		score_exact tinyint(3) unsigned NOT NULL DEFAULT 4,
 		score_diff tinyint(3) unsigned NOT NULL DEFAULT 3,
 		score_tend tinyint(3) unsigned NOT NULL DEFAULT 2,
 		created_at datetime NOT NULL,
 		PRIMARY KEY  (id),
-		KEY owner_id (owner_id)
+		KEY owner_id (owner_id),
+		KEY league (league)
 	) $c;");
 
 	dbDelta('CREATE TABLE ' . onebet_t('matches') . " (
@@ -66,6 +68,7 @@ function onebet_db_upgrade() {
 		kickoff datetime NOT NULL,
 		home varchar(60) NOT NULL,
 		away varchar(60) NOT NULL,
+		league varchar(80) DEFAULT NULL,
 		home_goals tinyint(3) unsigned DEFAULT NULL,
 		away_goals tinyint(3) unsigned DEFAULT NULL,
 		live_home tinyint(3) unsigned DEFAULT NULL,
@@ -124,7 +127,23 @@ function onebet_db_upgrade() {
 	// Wer eine Runde angelegt hat, spielt in ihr mit (betrifft u. a. vom Liga-Import angelegte Runden aus 1.x)
 	$wpdb->query('INSERT IGNORE INTO ' . onebet_t('members') . ' (round_id, user_id, joined_at) SELECT id, owner_id, created_at FROM ' . onebet_t('rounds') . ' WHERE owner_id > 0');
 
+	// Liga der Runden aus den Verknüpfungen des Liga-Imports übernehmen, Spiele ohne Liga erben die ihrer Runde
+	$links = get_option('onebet_import_links');
+	if (is_array($links)) {
+		foreach ($links as $l) {
+			if (!empty($l['round']) && !empty($l['title'])) {
+				$wpdb->query($wpdb->prepare('UPDATE ' . onebet_t('rounds') . " SET league = %s WHERE id = %s AND (league IS NULL OR league = '')", mb_substr($l['title'], 0, 80), $l['round']));
+			}
+		}
+	}
+	$wpdb->query('UPDATE ' . onebet_t('matches') . ' m JOIN ' . onebet_t('rounds') . " r ON r.id = m.round_id SET m.league = r.league WHERE (m.league IS NULL OR m.league = '') AND r.league IS NOT NULL AND r.league <> ''");
+
 	update_option('onebet_db_version', ONEBET_DB_VERSION);
+}
+
+function onebet_league_in($v) {
+	$v = trim((string) $v);
+	return $v === '' ? null : mb_substr($v, 0, 80);
 }
 
 /**
@@ -217,13 +236,14 @@ function onebet_round_save($id, $f) {
 	$row = array(
 		'id'          => $id,
 		'name'        => mb_substr(trim((string) ($f['name'] ?? ($old['name'] ?? ''))), 0, 80),
+		'league'      => array_key_exists('league', $f) ? onebet_league_in($f['league']) : ($old['league'] ?? null),
 		'owner_id'    => (int) ($old ? $old['owner_id'] : ($f['owner_id'] ?? 0)),
 		'score_exact' => max(0, min(50, (int) ($s['e'] ?? ($old['score_exact'] ?? 4)))),
 		'score_diff'  => max(0, min(50, (int) ($s['d'] ?? ($old['score_diff'] ?? 3)))),
 		'score_tend'  => max(0, min(50, (int) ($s['t'] ?? ($old['score_tend'] ?? 2)))),
 		'created_at'  => $old ? $old['created_at'] : (!empty($f['created']) ? onebet_ms_to_dt($f['created']) : onebet_now_dt()),
 	);
-	$wpdb->replace(onebet_t('rounds'), $row, array('%s', '%s', '%d', '%d', '%d', '%d', '%s'));
+	$wpdb->replace(onebet_t('rounds'), $row);
 	return $id;
 }
 
@@ -260,7 +280,7 @@ function onebet_match_save($round_id, $id, $f) {
 	global $wpdb;
 	$old = onebet_match_get($round_id, $id);
 	$row = $old ?: array(
-		'round_id' => $round_id, 'id' => $id, 'matchday' => 1, 'kickoff' => onebet_now_dt(), 'home' => '', 'away' => '',
+		'round_id' => $round_id, 'id' => $id, 'matchday' => 1, 'kickoff' => onebet_now_dt(), 'home' => '', 'away' => '', 'league' => null,
 		'home_goals' => null, 'away_goals' => null, 'live_home' => null, 'live_away' => null,
 		'odds_home' => null, 'odds_draw' => null, 'odds_away' => null, 'odds_count' => null, 'odds_updated' => null,
 	);
@@ -277,6 +297,12 @@ function onebet_match_save($round_id, $id, $f) {
 		if (array_key_exists($k, $f)) {
 			$row[$k] = mb_substr(trim((string) $f[$k]), 0, 60);
 		}
+	}
+	if (array_key_exists('league', $f)) {
+		$row['league'] = onebet_league_in($f['league']);
+	} elseif (!$old) {
+		$r             = onebet_round_get($round_id);
+		$row['league'] = $r ? $r['league'] : null;
 	}
 	if (array_key_exists('hg', $f) || array_key_exists('ag', $f)) {
 		$row['home_goals'] = $goal($f['hg'] ?? null);
@@ -317,6 +343,7 @@ function onebet_match_doc($m) {
 		'ko'   => onebet_dt_to_ms($m['kickoff']),
 		'home' => $m['home'],
 		'away' => $m['away'],
+		'league' => (string) $m['league'],
 		'hg'   => $m['home_goals'] === null ? null : (int) $m['home_goals'],
 		'ag'   => $m['away_goals'] === null ? null : (int) $m['away_goals'],
 	);
@@ -422,6 +449,7 @@ function onebet_doc_get($path) {
 		$r = onebet_round_get($p[1]);
 		return $r ? array(
 			'name'    => $r['name'],
+			'league'  => (string) $r['league'],
 			'owner'   => (string) $r['owner_id'],
 			'created' => onebet_dt_to_ms($r['created_at']),
 			'scoring' => array('e' => (int) $r['score_exact'], 'd' => (int) $r['score_diff'], 't' => (int) $r['score_tend']),
@@ -455,12 +483,16 @@ function onebet_doc_put($path, $doc) {
 	$p   = explode('/', (string) $path);
 	$doc = (array) $doc;
 	if ($p[0] === 'rounds' && count($p) === 2 && onebet_valid_id($p[1])) {
-		return onebet_round_save($p[1], array(
+		$f = array(
 			'name'     => $doc['name'] ?? '',
 			'owner_id' => (int) ($doc['owner'] ?? 0),
 			'scoring'  => isset($doc['scoring']) ? (array) $doc['scoring'] : array(),
 			'created'  => $doc['created'] ?? null,
-		));
+		);
+		if (array_key_exists('league', $doc)) {
+			$f['league'] = $doc['league'];
+		}
+		return onebet_round_save($p[1], $f);
 	}
 	if ($p[0] === 'rounds' && count($p) === 4 && $p[2] === 'matches' && onebet_valid_id($p[3]) && onebet_round_get($p[1])) {
 		$f = array(
@@ -473,6 +505,9 @@ function onebet_doc_put($path, $doc) {
 			'live' => isset($doc['live']) ? (array) $doc['live'] : null,
 			'odds' => isset($doc['odds']) ? (array) $doc['odds'] : null,
 		);
+		if (array_key_exists('league', $doc)) {
+			$f['league'] = $doc['league'];
+		}
 		return onebet_match_save($p[1], $p[3], $f);
 	}
 	return false;

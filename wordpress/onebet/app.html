@@ -45,6 +45,8 @@ main{padding:22px 0 60px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 .mute{color:var(--mute)}
 .small{font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.chips button{min-height:38px;padding:0 12px;font-size:15px}.chips button[aria-pressed=true]{background:var(--pitch);color:#fff;border-color:var(--pitch)}
+#leagueSel{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3);color:#fff;max-width:220px}#leagueSel option{color:#10201a}
 .mdbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .mdbar h2{font-size:32px;margin-right:auto}
 .match{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) 92px;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)}
@@ -112,7 +114,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const nid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-5);
 const clone=o=>JSON.parse(JSON.stringify(o));
 const TABS=[['tipps','Tippabgabe'],['tabelle','Tabelle'],['uebersicht','Tipps aller'],['bonus','Bonusfragen'],['admin','Verwaltung']];
-const S={me:null,siteAdmin:false,rounds:{},matches:{},tips:{},cur:null,tab:'tipps',md:null,names:{},ready:false,local:false};
+const S={me:null,siteAdmin:false,rounds:{},matches:{},tips:{},cur:null,tab:'tipps',md:null,league:'',mleague:'',imp:null,names:{},ready:false,local:false};
 let DB=null,USER=null,unsubM=null,my=null,myReady=false,pending=false,saving=false,again=false,saveT=null,started=false;
 
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),2600)}
@@ -134,9 +136,11 @@ function wpApi(cfg){
   return(m,ep,body)=>fetch(cfg.rest+ep,{method:m,credentials:'same-origin',headers:{'X-WP-Nonce':cfg.nonce,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
     .then(async r=>{const j=await r.json().catch(()=>null);if(!r.ok)throw new Error(j?.message||('Fehler '+r.status));return j});
 }
+const wpGet=u=>fetch(u,{credentials:'same-origin',headers:{'X-WP-Nonce':window.ONEBET.nonce}}).then(async r=>{const j=await r.json().catch(()=>null);if(!r.ok)throw new Error(j?.message||('Fehler '+r.status));return j});
+const wpPost=(u,b)=>fetch(u,{method:'POST',credentials:'same-origin',headers:{'X-WP-Nonce':window.ONEBET.nonce,'Content-Type':'application/json'},body:JSON.stringify(b)}).then(async r=>{const j=await r.json().catch(()=>null);if(!r.ok)throw new Error(j?.message||('Fehler '+r.status));return j});
 function startWp(cfg){
   const api=wpApi(cfg);let busy=0,timer=null;
-  S.me=String(cfg.me);S.siteAdmin=!!cfg.admin;started=true;
+  S.me=String(cfg.me);S.siteAdmin=!!cfg.admin;started=true;S.league=ls('vt-league')||'';
   const url=(ep,q)=>ep+(cfg.rest.includes('?')?'&':'?')+q;
   async function load(){
     clearTimeout(timer);timer=setTimeout(load,document.hidden?60000:20000);
@@ -190,9 +194,11 @@ const members=rid=>{const s=new Set(Object.keys(S.tips).filter(u=>S.tips[u]?.rou
 const joined=()=>!!(myReady&&my.rounds?.[S.cur]);
 const isAdmin=()=>!!R()&&(R().canManage??(R().owner===S.me||S.siteAdmin));
 const canCreate=()=>!window.ONEBET||!!window.ONEBET.canCreate;
+const leagues=()=>[...new Set(Object.values(S.rounds).map(r=>r.league||'').filter(Boolean))].sort((a,b)=>a.localeCompare(b,'de',{numeric:true}));
 const sc=()=>({e:4,d:3,t:2,...(R()?.scoring||{})});
 const name=u=>u===S.me?(S.names[u]&&!S.local?S.names[u]+' (du)':'Du'):(S.names[u]||'Mitspieler');
-const mlist=()=>Object.values(S.matches).sort((a,b)=>a.md-b.md||a.ko-b.ko||String(a.home).localeCompare(b.home));
+const mleagues=()=>[...new Set(Object.values(S.matches).map(m=>m.league||'').filter(Boolean))].sort();
+const mlist=()=>Object.values(S.matches).filter(m=>!S.mleague||(m.league||'')===S.mleague).sort((a,b)=>a.md-b.md||a.ko-b.ko||String(a.home).localeCompare(b.home));
 const mds=()=>[...new Set(mlist().map(m=>m.md))].sort((a,b)=>a-b);
 const started_=m=>Date.now()>=m.ko;
 const done=m=>m.hg!=null&&m.ag!=null;
@@ -258,7 +264,7 @@ function pickRound(){
   let id=ids.includes(last)?last:(myReady&&ids.find(i=>my.rounds?.[i]))||ids[0]||null;
   if(id!==S.cur){S.cur=id;if(window.ONEBET)window.onebetReload&&window.onebetReload();else watchMatches()}
 }
-function setRound(id){S.cur=id;ls('vt-round',id||'');if(window.ONEBET){S.matches={};S.md=null;window.onebetReload&&window.onebetReload()}else watchMatches();render()}
+function setRound(id){S.mleague='';S.cur=id;ls('vt-round',id||'');if(window.ONEBET){S.matches={};S.md=null;window.onebetReload&&window.onebetReload()}else watchMatches();render()}
 
 async function loadNames(){
   if(!USER||S.local)return;
@@ -293,7 +299,7 @@ async function start(db,user){
 /* ---------- Ansicht ---------- */
 function render(){
   const a=document.activeElement;
-  if(a&&$('#main').contains(a)&&a.matches('input,textarea,select')){pending=true;return}
+  if(a&&$('#main').contains(a)&&a.matches('input:not([type=button]):not([type=submit]),textarea')){pending=true;return}
   pending=false;
   renderTop();
   const m=$('#main');
@@ -304,15 +310,23 @@ function render(){
   m.innerHTML=({tipps:viewTips,tabelle:viewTable,uebersicht:viewAll,bonus:viewBonus,admin:viewAdmin}[S.tab]||viewTips)();
 }
 function renderTop(){
-  const ids=Object.values(S.rounds).sort((a,b)=>(a.created||0)-(b.created||0));
-  $('#rsel').innerHTML=(ids.length?`<select id="roundSel" aria-label="Tipprunde wählen">${ids.map(r=>`<option value="${esc(r.id)}"${r.id===S.cur?' selected':''}>${esc(r.name)}</option>`).join('')}</select>`:'')+(window.ONEBET?.links||[]).map(l=>`<a class="acct" href="${esc(l.url)}">${esc(l.label)}</a>`).join('')+(window.ONEBET?.account?`<a class="acct" href="${esc(window.ONEBET.account)}">${esc(window.ONEBET.accountLabel||'Konto')}</a>`:'')+(canCreate()?`<button class="ghost" data-act="tab" data-v="neu">Neue Tipprunde</button>`:'');
+  const all=Object.values(S.rounds).sort((a,b)=>(a.created||0)-(b.created||0)),ls_=leagues();
+  if(S.league&&!ls_.includes(S.league))S.league='';
+  const ids=all.filter(r=>!S.league||(r.league||'')===S.league),groups=[...new Set(ids.map(r=>r.league||''))].sort((a,b)=>(a===''?1:b===''?-1:a.localeCompare(b,'de',{numeric:true})));
+  const opt=r=>`<option value="${esc(r.id)}"${r.id===S.cur?' selected':''}>${esc(r.name)}</option>`;
+  $('#rsel').innerHTML=(ls_.length?`<select id="leagueSel" aria-label="Liga wählen"><option value="">Alle Ligen</option>${ls_.map(l=>`<option${l===S.league?' selected':''}>${esc(l)}</option>`).join('')}</select>`:'')
+    +(ids.length?`<select id="roundSel" aria-label="Tipprunde wählen">${ids.some(r=>r.id===S.cur)?'':'<option value="" selected>Tipprunde wählen</option>'}${groups.length>1||groups[0]?groups.map(g=>`<optgroup label="${esc(g||'Ohne Liga')}">${ids.filter(r=>(r.league||'')===g).map(opt).join('')}</optgroup>`).join(''):ids.map(opt).join('')}</select>`:'')+(window.ONEBET?.links||[]).map(l=>`<a class="acct" href="${esc(l.url)}">${esc(l.label)}</a>`).join('')+(window.ONEBET?.account?`<a class="acct" href="${esc(window.ONEBET.account)}">${esc(window.ONEBET.accountLabel||'Konto')}</a>`:'')+(canCreate()?`<button class="ghost" data-act="tab" data-v="neu">Neue Tipprunde</button>`:'');
   const tabs=TABS.filter(t=>t[0]!=='admin'||isAdmin());
   $('#nav').innerHTML=R()&&S.tab!=='neu'?tabs.map(([k,l])=>`<button data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}</button>`).join(''):'';
 }
+function leagueChips(){
+  const l=mleagues();if(l.length<2)return'';
+  return`<div class="chips" role="group" aria-label="Liga">${['',...l].map(x=>`<button class="ghost" data-act="mleague" data-v="${esc(x)}" aria-pressed="${S.mleague===x}">${esc(x||'Alle Ligen')}</button>`).join('')}</div>`;
+}
 function mdBar(){
-  const list=mds();if(!list.length)return'';
+  const list=mds();if(!list.length)return leagueChips();
   const i=list.indexOf(S.md);
-  return`<div class="mdbar"><h2>${S.md}. Spieltag</h2>
+  return leagueChips()+`<div class="mdbar"><h2>${S.md}. Spieltag</h2>
   <button class="ghost" data-act="md" data-v="${list[i-1]??''}" ${i<=0?'disabled':''} aria-label="Vorheriger Spieltag">‹</button>
   <select id="mdSel" aria-label="Spieltag wählen">${list.map(d=>`<option value="${d}"${d===S.md?' selected':''}>${d}. Spieltag</option>`).join('')}</select>
   <button class="ghost" data-act="md" data-v="${list[i+1]??''}" ${i>=list.length-1?'disabled':''} aria-label="Nächster Spieltag">›</button></div>`;
@@ -328,6 +342,7 @@ function viewCreate(){
   </div>
   <form class="card stack-f" id="fCreate">
     <label>Name der Tipprunde<input id="cName" required maxlength="60" placeholder="z. B. Büro-Tipprunde 2027"></label>
+    <label>Liga (optional)<input id="cLeague" maxlength="80" list="leagueList" placeholder="z. B. 1. Fußball-Bundesliga" value="${esc(S.league)}"></label><datalist id="leagueList">${leagues().map(l=>`<option value="${esc(l)}">`).join('')}</datalist>
     <div class="row">
       <label>Exaktes Ergebnis<input id="cE" type="number" min="0" max="20" value="4" style="width:110px"></label>
       <label>Tordifferenz<input id="cD" type="number" min="0" max="20" value="3" style="width:110px"></label>
@@ -335,7 +350,17 @@ function viewCreate(){
     </div>
     <p class="small mute" style="margin:0">Bei Unentschieden zählt ein nicht exakter Tipp als Tendenz.</p>
     <div class="row"><button class="acc" type="submit">Tipprunde anlegen</button>${first?'':'<button type="button" class="ghost" data-act="tab" data-v="tipps">Abbrechen</button>'}</div>
-  </form></div>`;
+  </form>${viewImport()}</div>`;
+}
+function viewImport(){
+  if(!window.ONEBET?.importRest)return'';
+  if(S.imp===null){S.imp='laden';wpGet(window.ONEBET.importRest+'leagues').then(d=>{S.imp=Array.isArray(d)?d:[];render()}).catch(()=>{S.imp=[];render()})}
+  if(!Array.isArray(S.imp)||!S.imp.length)return S.imp==='laden'?'<div class="card mute">Ligen werden geladen …</div>':'';
+  return`<form class="card stack-f" id="fImport"><h2 style="font-size:26px">Oder: Liga mit allen Spielen übernehmen</h2>
+    <label>Liga und Saison<select id="iLeague" required><option value="">Bitte wählen</option>${S.imp.map((g,gi)=>`<optgroup label="${esc(g.group)}">${(g.items||[]).map((it,ii)=>`<option value="${gi}:${ii}">${esc(it.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <label>Name der Tipprunde (optional)<input id="iName" maxlength="60" placeholder="Standard: Name der Liga"></label>
+    <p class="small mute" style="margin:0">Spielplan, Ergebnisse und Anstoßzeiten werden automatisch übernommen und aktuell gehalten.</p>
+    <div class="row"><button class="acc" type="submit">Liga übernehmen</button></div></form>`;
 }
 function viewJoin(){
   const r=R(),n=members(S.cur).length;
@@ -423,6 +448,7 @@ function viewAdmin(){
     </div>
     <form class="card stack-f" id="fRound"><h2 style="font-size:26px">Einstellungen</h2>
       <label>Name<input id="rName" value="${esc(r.name)}" maxlength="60" required></label>
+      <label>Liga<input id="rLeague" value="${esc(r.league||'')}" maxlength="80" list="leagueList2"></label><datalist id="leagueList2">${leagues().map(l=>`<option value="${esc(l)}">`).join('')}</datalist>
       <div class="row"><label>Exakt<input id="rE" type="number" min="0" max="20" value="${s.e}" style="width:90px"></label><label>Tordifferenz<input id="rD" type="number" min="0" max="20" value="${s.d}" style="width:90px"></label><label>Tendenz<input id="rT" type="number" min="0" max="20" value="${s.t}" style="width:90px"></label></div>
       <div class="row"><button type="submit">Speichern</button><button type="button" class="danger" data-act="delround">Runde löschen</button></div>
       <p class="small mute" style="margin:0">${window.ONEBET?'Mitspieler einladen: Wer mittippen will, braucht ein Benutzerkonto auf dieser Seite.':'Mitspieler einladen: Diese Seite über „Teilen“ freigeben. Wer tippen soll, braucht Schreibrechte.'} ${members(S.cur).length} Mitspieler bisher.</p>
@@ -451,10 +477,10 @@ const docsACT={
   async setAnswer(qid,v){const rr=my.rounds[S.cur];rr.b=rr.b||{};if(v)rr.b[qid]=v;else delete rr.b[qid];queueSave();return true},
   async setResult(mid,h,a){const nm={...S.matches[mid],hg:h,ag:a};delete nm.id;if(h!=null)delete nm.live;return put(`rounds/${S.cur}/matches/${mid}`,nm)},
   async setSolution(qid,v){const nr=clone(R());delete nr.id;const q=(nr.bonus||[]).find(x=>x.id===qid);if(!q)return false;q.answer=v;return put('rounds/'+S.cur,nr)},
-  async createRound(f){if(!myReady){toast('Noch nicht geladen, bitte kurz warten');return null}const id=nid();if(!await put('rounds/'+id,{name:f.name,owner:S.me,created:Date.now(),scoring:f.scoring,bonus:[]}))return null;my.rounds[id]={joined:Date.now(),t:{},b:{}};saveMy();return id},
+  async createRound(f){if(!myReady){toast('Noch nicht geladen, bitte kurz warten');return null}const id=nid();if(!await put('rounds/'+id,{name:f.name,league:f.league||'',owner:S.me,created:Date.now(),scoring:f.scoring,bonus:[]}))return null;my.rounds[id]={joined:Date.now(),t:{},b:{}};saveMy();return id},
   async addMatches(list){let ok=0;for(const m of list)if(await put(`rounds/${S.cur}/matches/${nid()}`,{...m,hg:null,ag:null}))ok++;return ok},
   async addBonus(q){const nr=clone(R());delete nr.id;nr.bonus=[...(nr.bonus||[]),{id:nid(),...q,answer:''}];return put('rounds/'+S.cur,nr)},
-  async saveRound(f){const nr=clone(R());delete nr.id;nr.name=f.name||nr.name;nr.scoring=f.scoring;return put('rounds/'+S.cur,nr)}
+  async saveRound(f){const nr=clone(R());delete nr.id;nr.name=f.name||nr.name;nr.league=f.league??nr.league;nr.scoring=f.scoring;return put('rounds/'+S.cur,nr)}
 };
 let ACT=docsACT;
 
@@ -463,6 +489,7 @@ document.addEventListener('click',async e=>{
   const act=b.dataset.act,v=b.dataset.v;
   if(act==='tab'){S.tab=v;if(v!=='neu'&&!R())S.tab='neu';render();return}
   if(act==='md'){if(v!==''){S.md=+v;render()}return}
+  if(act==='mleague'){S.mleague=v;S.md=defaultMd();render();return}
   if(act==='join'){if(!myReady)return;if(await ACT.join()){S.tab='tipps';render();toast('Willkommen in der Tipprunde!')}return}
   const r=R();if(!r)return;
   if(act==='delm'){if(confirmState.m!==v){confirmState.m=v;b.textContent='?';toast('Zum Löschen nochmal tippen');return}confirmState.m=null;if(await ACT.delMatch(v))toast('Spiel gelöscht');return}
@@ -472,8 +499,9 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('change',async e=>{
   const el=e.target;
-  if(el.id==='roundSel'){setRound(el.value);S.tab='tipps';render();return}
+  if(el.id==='roundSel'){if(!el.value)return;setRound(el.value);S.tab='tipps';render();return}
   if(el.id==='mdSel'){S.md=+el.value;render();return}
+  if(el.id==='leagueSel'){S.league=el.value;ls('vt-league',S.league);const r=R();if(!r||(S.league&&(r.league||'')!==S.league)){const n=Object.values(S.rounds).filter(x=>!S.league||(x.league||'')===S.league).sort((a,b)=>(a.created||0)-(b.created||0))[0];if(n){setRound(n.id);S.tab='tipps'}}render();return}
   if(el.dataset.tip){
     const mid=el.dataset.tip,m=S.matches[mid];if(!m||started_(m)){toast('Das Spiel hat schon begonnen');render();return}
     const ins=document.querySelectorAll(`[data-tip="${CSS.escape(mid)}"]`),h=numOrNull(ins[0].value),a=numOrNull(ins[1].value);
@@ -497,8 +525,16 @@ document.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target,val=id=>f.querySelector('#'+id).value;
   if(f.id==='fCreate'){
     const name=val('cName').trim();if(!name)return;
-    const id=await ACT.createRound({name,scoring:{e:+val('cE')||0,d:+val('cD')||0,t:+val('cT')||0}});if(!id)return;
+    const id=await ACT.createRound({name,league:val('cLeague').trim(),scoring:{e:+val('cE')||0,d:+val('cD')||0,t:+val('cT')||0}});if(!id)return;
     f.reset();S.tab='admin';setRound(id);toast('Tipprunde angelegt. Jetzt Spiele eintragen.');return;
+  }
+  if(f.id==='fImport'){
+    const[gi,ii]=val('iLeague').split(':').map(Number),it=S.imp?.[gi]?.items?.[ii];if(!it)return;
+    const btn=f.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='Spiele werden übernommen …';
+    try{const res=await wpPost(window.ONEBET.importRest+'round',{source:it.source,code:it.code,season:it.season,name:val('iName').trim()||it.name});
+      ls('vt-round',res.round);S.tab='tipps';setRound(res.round);toast('Liga übernommen');}
+    catch(err){toast(err.message);btn.disabled=false;btn.textContent='Liga übernehmen'}
+    return;
   }
   const r=R();if(!r)return;
   if(f.id==='fMatch'){
@@ -521,7 +557,7 @@ document.addEventListener('submit',async e=>{
     if(await ACT.addBonus({q:val('qQ').trim(),points:+val('qP')||0,deadline:d})){f.reset();toast('Bonusfrage gespeichert')}return;
   }
   if(f.id==='fRound'){
-    if(await ACT.saveRound({name:val('rName').trim(),scoring:{e:+val('rE')||0,d:+val('rD')||0,t:+val('rT')||0}}))toast('Einstellungen gespeichert');return;
+    if(await ACT.saveRound({name:val('rName').trim(),league:val('rLeague').trim(),scoring:{e:+val('rE')||0,d:+val('rD')||0,t:+val('rT')||0}}))toast('Einstellungen gespeichert');return;
   }
 });
 setInterval(()=>{if(S.ready)render()},60000);

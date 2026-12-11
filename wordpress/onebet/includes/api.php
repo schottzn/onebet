@@ -38,6 +38,7 @@ function onebet_api_state(WP_REST_Request $req) {
 		$rounds[] = array(
 			'id'      => $r['id'],
 			'name'    => $r['name'],
+			'league'  => (string) $r['league'],
 			'owner'   => (string) $r['owner_id'],
 			'created' => onebet_dt_to_ms($r['created_at']),
 			'members' => (int) $r['member_count'],
@@ -103,6 +104,7 @@ function onebet_api_state(WP_REST_Request $req) {
 	$out['round'] = array(
 		'id'        => $r['id'],
 		'name'      => $r['name'],
+		'league'    => (string) $r['league'],
 		'owner'     => (string) $r['owner_id'],
 		'ownerName' => $owner ? $owner->display_name : '',
 		'created'   => onebet_dt_to_ms($r['created_at']),
@@ -138,7 +140,7 @@ add_action('rest_api_init', function () {
 			return onebet_err('Bitte einen Namen angeben.');
 		}
 		$rid = onebet_new_id();
-		onebet_round_save($rid, array('name' => $name, 'owner_id' => get_current_user_id(), 'scoring' => onebet_scoring_in($req->get_param('scoring'))));
+		onebet_round_save($rid, array('name' => $name, 'league' => (string) $req->get_param('league'), 'owner_id' => get_current_user_id(), 'scoring' => onebet_scoring_in($req->get_param('scoring'))));
 		onebet_member_add($rid, get_current_user_id());
 		return array('id' => $rid);
 	});
@@ -152,6 +154,9 @@ add_action('rest_api_init', function () {
 		$f = array();
 		if ($req->get_param('name') !== null && trim((string) $req->get_param('name')) !== '') {
 			$f['name'] = (string) $req->get_param('name');
+		}
+		if ($req->get_param('league') !== null) {
+			$f['league'] = (string) $req->get_param('league');
 		}
 		if ($req->get_param('scoring') !== null) {
 			$f['scoring'] = onebet_scoring_in($req->get_param('scoring'));
@@ -193,7 +198,11 @@ add_action('rest_api_init', function () {
 			if (!is_array($m) || empty($m['home']) || empty($m['away']) || empty($m['ko'])) {
 				continue;
 			}
-			$ids[] = onebet_match_save($r['id'], onebet_new_id(), array('md' => $m['md'] ?? 1, 'ko' => $m['ko'], 'home' => $m['home'], 'away' => $m['away']));
+			$f = array('md' => $m['md'] ?? 1, 'ko' => $m['ko'], 'home' => $m['home'], 'away' => $m['away']);
+			if (!empty($m['league'])) {
+				$f['league'] = $m['league'];
+			}
+			$ids[] = onebet_match_save($r['id'], onebet_new_id(), $f);
 		}
 		return array('ids' => $ids);
 	});
