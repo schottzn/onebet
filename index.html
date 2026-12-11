@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>onebet Tipprunde</title>
+<meta name="claude:search" content="onebet ist ein Fußball-Tippspiel für Freundeskreise und Kollegen: Tipprunden anlegen, Spiele und Spieltage eintragen, Ergebnisse tippen bis zum Anpfiff und Punkte für exakte Ergebnisse, Tordifferenz und Tendenz sammeln. Mit Gesamttabelle, Spieltagswertung, Tipp-Übersicht aller Mitspieler und Bonusfragen. Dunkelgrünes Rasen-Design mit gelben Akzenten, ähnlich einem Tippspiel-Portal.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef2ec,#08140f);--ink:light-dark(#10201a,#e8efe9);--mute:light-dark(#566a60,#93a89c);--card:light-dark(#ffffff,#10241b);--line:light-dark(#d5ddd6,#21392e);--pitch:#0f4d34;--pitch2:#0b3d29;--acc:#ffd400;--bad:#d4382c;--ok:#1f9d55}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+.scroll{overflow-x:auto}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;border:0;border-radius:8px;min-height:44px;padding:0 16px;background:var(--pitch);color:#fff;font-weight:600}
+button.ghost{background:transparent;color:inherit;border:1.5px solid var(--line)}
+button.acc{background:var(--acc);color:#10201a}
+button.danger{background:transparent;color:var(--bad);border:1.5px solid var(--bad)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{background:var(--card);border:1.5px solid var(--line);border-radius:8px;min-height:44px;padding:8px 10px}
+textarea{width:100%;min-height:120px;font-family:ui-monospace,monospace;font-size:14px}
+label{display:grid;gap:4px;font-size:14px;color:var(--mute);font-weight:500}
+label input,label select{color:var(--ink)}
+header{background:var(--pitch);color:#fff;background-image:linear-gradient(90deg,transparent 49.8%,rgba(255,255,255,.18) 49.8% 50.2%,transparent 50.2%),repeating-linear-gradient(90deg,var(--pitch) 0 80px,var(--pitch2) 80px 160px)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:18px 0 10px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand h1{font-size:clamp(30px,5vw,46px);letter-spacing:.5px}
+.brand h1 b{color:var(--acc)}
+.rsel{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.rsel select{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3);color:#fff;max-width:260px}
+.rsel select option{color:#10201a}
+.rsel .acct{color:#fff;font-weight:600;padding:10px 6px}
+.rsel button.ghost{border-color:rgba(255,255,255,.45);color:#fff}
+nav{display:flex;gap:4px;overflow-x:auto;padding-top:6px}
+nav button{background:transparent;border-radius:8px 8px 0 0;color:rgba(255,255,255,.82);flex:none}
+nav button[aria-current=true]{background:var(--bg);color:var(--ink)}
+main{padding:22px 0 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.mute{color:var(--mute)}
+.small{font-size:14px}
+.mdbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.mdbar h2{font-size:32px;margin-right:auto}
+.match{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) 92px;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)}
+.match:last-child{border-bottom:0}
+.team{font-weight:600;font-size:17px;overflow-wrap:anywhere}
+.team.h{text-align:right}
+.score{display:flex;align-items:center;gap:6px;font-family:"Barlow Condensed",sans-serif;font-size:24px}
+.score input{width:56px;text-align:center;font-size:20px;font-weight:700;padding:4px}
+.score .locked{display:inline-grid;place-items:center;width:56px;height:44px;border-radius:8px;background:var(--bg);font-weight:700}
+.meta{font-size:13px;color:var(--mute);grid-column:1/-1;margin-bottom:-6px}
+.res{text-align:right;font-size:14px;line-height:1.25}
+.res b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:22px}
+.pill{display:inline-block;border-radius:99px;padding:1px 9px;font-weight:700;font-size:13px;background:var(--bg)}
+.p4{background:var(--acc);color:#10201a}.p3{background:#9fe2b8;color:#10201a}.p2{background:#d9eadf;color:#10201a}.p0{background:var(--bg);color:var(--mute)}
+@media(max-width:560px){.match{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.res{grid-column:1/-1;text-align:center;display:flex;gap:8px;justify-content:center;align-items:center}.res b{display:inline;font-size:18px}.team{font-size:15px}.score input,.score .locked{width:46px}}
+.table{display:grid;gap:6px}
+.trow{display:grid;grid-template-columns:44px minmax(0,1fr) 70px 70px;gap:10px;align-items:center;padding:10px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line)}
+.trow.me{border-color:var(--acc);box-shadow:inset 4px 0 0 var(--acc)}
+.trow.head{background:transparent;border:0;font-size:13px;color:var(--mute);padding-block:0}
+.rank{font-family:"Barlow Condensed",sans-serif;font-size:26px;font-weight:700;text-align:center}
+.bar{height:6px;border-radius:3px;background:var(--pitch);margin-top:5px}
+.num{text-align:right;font-family:"Barlow Condensed",sans-serif;font-size:24px;font-weight:700}
+.num.s{font-size:20px;color:var(--mute)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--card)}
+th{font-weight:600;font-size:13px;color:var(--mute)}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:28px;align-items:center;padding:20px 0}
+.hero h2{font-size:clamp(34px,5vw,52px)}
+.steps{display:grid;gap:10px;margin:18px 0 0;padding:0;list-style:none}
+.steps li{display:flex;gap:12px;align-items:baseline}
+.steps li span{flex:none;width:28px;height:28px;border-radius:50%;background:var(--acc);color:#10201a;display:grid;place-items:center;font-weight:700;font-size:14px}
+.stack-f{display:grid;gap:12px}
+.adm-m{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.adm-m .score input{width:50px}
+.adm-m .x{min-width:44px;padding:0;background:transparent;color:var(--bad);border:1.5px solid var(--line)}
+.q{padding:14px 0;border-bottom:1px solid var(--line)}
+.q:last-child{border-bottom:0}
+.q h3{font-size:22px;margin-bottom:6px}
+.empty{padding:30px;text-align:center;color:var(--mute)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#10201a;color:#fff;padding:10px 18px;border-radius:10px;font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:9}
+#toast.on{opacity:1}
+.note{background:var(--acc);color:#10201a;padding:8px 14px;font-size:14px;font-weight:500}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="note" class="note" hidden></div>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <div class="brand"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="#fff"/><polygon points="20,12 27,17 24.5,25 15.5,25 13,17" fill="#10201a"/><path d="M20 12V3M27 17l8-3M24.5 25l5 7M15.5 25l-5 7M13 17l-8-3" stroke="#10201a" stroke-width="2"/></svg><h1>one<b>bet</b></h1></div>
+      <div class="rsel" id="rsel"></div>
+    </div>
+    <nav id="nav" aria-label="Bereiche"></nav>
+  </div>
+</header>
+<main class="wrap" id="main"><div class="empty">Tipprunden werden geladen …</div></main>
+<div id="toast" role="status"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-5);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const TABS=[['tipps','Tippabgabe'],['tabelle','Tabelle'],['uebersicht','Tipps aller'],['bonus','Bonusfragen'],['admin','Verwaltung']];
+const S={me:null,siteAdmin:false,rounds:{},matches:{},tips:{},cur:null,tab:'tipps',md:null,names:{},ready:false,local:false};
+let DB=null,USER=null,unsubM=null,my=null,myReady=false,pending=false,saving=false,again=false,saveT=null,started=false;
+
+function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),2600)}
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+
+/* Lokaler Ersatzspeicher, falls der gemeinsame Speicher nicht erreichbar ist */
+function localStore(){
+  const K='volltreffer-demo';let data={};try{data=JSON.parse(localStorage.getItem(K))||{}}catch(e){}
+  const subs=[];
+  const fire=()=>{try{localStorage.setItem(K,JSON.stringify(data))}catch(e){}subs.forEach(f=>f())};
+  return{
+    collection:p=>({onSnapshot(cb){const f=()=>cb({metadata:{fromCache:false},docs:Object.keys(data).filter(k=>k.startsWith(p+'/')&&!k.slice(p.length+1).includes('/')).map(k=>({id:k.slice(p.length+1),exists:true,data:()=>data[k]}))});subs.push(f);setTimeout(f);return()=>{const i=subs.indexOf(f);if(i>=0)subs.splice(i,1)}}}),
+    doc:p=>({set:async v=>{data[p]=clone(v);fire()},delete:async()=>{delete data[p];fire()}})
+  };
+}
+
+/* WordPress-Speicher (wenn die Seite vom onebet-Plugin ausgeliefert wird) */
+function wpApi(cfg){
+  return(m,ep,q,body)=>fetch(cfg.rest+ep+(cfg.rest.includes('?')?'&':'?')+q,{method:m,credentials:'same-origin',headers:{'X-WP-Nonce':cfg.nonce,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+    .then(async r=>{const j=await r.json().catch(()=>null);if(!r.ok)throw new Error(j?.message||('Fehler '+r.status));return j});
+}
+function wpStore(cfg){
+  const api=wpApi(cfg),subs=new Set(),refresh=()=>subs.forEach(f=>f());
+  setInterval(()=>{if(!document.hidden)refresh()},20000);
+  return{
+    collection:p=>({onSnapshot(cb,err){const f=()=>api('GET','col','path='+encodeURIComponent(p)).then(list=>cb({metadata:{fromCache:false},docs:(list||[]).map(d=>({id:d.id,exists:true,data:()=>d.data}))})).catch(e=>err&&err(e));subs.add(f);f();return()=>subs.delete(f)}}),
+    doc:p=>({set:async v=>{await api('PUT','doc','path='+encodeURIComponent(p),v);refresh()},delete:async()=>{await api('DELETE','doc','path='+encodeURIComponent(p));refresh()}})
+  };
+}
+function wpUser(cfg){
+  const api=wpApi(cfg);
+  return{id:async()=>String(cfg.me),canEdit:async()=>!!cfg.admin,profiles:async ids=>api('GET','names','ids='+encodeURIComponent(ids.join(',')))};
+}
+
+/* ---------- Daten ---------- */
+const R=()=>S.rounds[S.cur];
+const tipsOf=u=>(u===S.me&&myReady)?my:S.tips[u];
+const members=rid=>{const s=new Set(Object.keys(S.tips).filter(u=>S.tips[u]?.rounds?.[rid]));if(myReady&&my.rounds?.[rid])s.add(S.me);else if(myReady)s.delete(S.me);return[...s]};
+const joined=()=>!!(myReady&&my.rounds?.[S.cur]);
+const isAdmin=()=>!!R()&&(R().owner===S.me||S.siteAdmin);
+const canCreate=()=>!window.ONEBET||!!window.ONEBET.canCreate;
+const sc=()=>({e:4,d:3,t:2,...(R()?.scoring||{})});
+const name=u=>u===S.me?(S.names[u]&&!S.local?S.names[u]+' (du)':'Du'):(S.names[u]||'Mitspieler');
+const mlist=()=>Object.values(S.matches).sort((a,b)=>a.md-b.md||a.ko-b.ko||String(a.home).localeCompare(b.home));
+const mds=()=>[...new Set(mlist().map(m=>m.md))].sort((a,b)=>a-b);
+const started_=m=>Date.now()>=m.ko;
+const done=m=>m.hg!=null&&m.ag!=null;
+const fmt=ms=>new Intl.DateTimeFormat('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(ms));
+const fmtFull=ms=>new Intl.DateTimeFormat('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(ms));
+const toLocalInput=ms=>{const d=new Date(ms),p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
+
+function pts(t,m,s){
+  if(!done(m))return null;
+  if(!t||t[0]==null||t[1]==null)return 0;
+  const[h,a]=t;
+  if(h===m.hg&&a===m.ag)return s.e;
+  const st=Math.sign(h-a),rt=Math.sign(m.hg-m.ag);
+  if(st!==rt)return 0;
+  if(rt!==0&&h-a===m.hg-m.ag)return s.d;
+  return s.t;
+}
+const norm=v=>String(v??'').trim().toLowerCase().replace(/\s+/g,' ');
+function bonusPts(u){
+  const r=R();if(!r)return 0;const b=tipsOf(u)?.rounds?.[S.cur]?.b||{};
+  return(r.bonus||[]).reduce((s,q)=>s+(q.answer&&norm(b[q.id])&&norm(b[q.id])===norm(q.answer)?(+q.points||0):0),0);
+}
+function standings(md){
+  const s=sc(),ms=mlist();
+  return members(S.cur).map(u=>{
+    const t=tipsOf(u)?.rounds?.[S.cur]?.t||{};let tot=0,mdp=0,ex=0;
+    ms.forEach(m=>{const p=pts(t[m.id],m,s);if(p==null)return;tot+=p;if(m.md===md)mdp+=p;if(p===s.e)ex++});
+    const bp=bonusPts(u);
+    return{u,tot:tot+bp,mdp,ex,bp};
+  }).sort((a,b)=>b.tot-a.tot||b.ex-a.ex||name(a.u).localeCompare(name(b.u)));
+}
+function defaultMd(){const ms=mlist();if(!ms.length)return null;const open=ms.find(m=>!done(m));return open?open.md:ms[ms.length-1].md}
+
+/* ---------- Speichern ---------- */
+function queueSave(){clearTimeout(saveT);saveT=setTimeout(saveMy,350)}
+async function saveMy(){
+  if(!myReady){toast('Noch nicht geladen, bitte kurz warten');return}
+  if(saving){again=true;return}
+  saving=true;
+  try{await DB.doc('tips/'+S.me).set(my)}catch(e){toast('Speichern fehlgeschlagen: '+(e?.message||e))}
+  saving=false;if(again){again=false;saveMy()}
+}
+async function put(path,val){try{await DB.doc(path).set(val);return true}catch(e){toast('Speichern fehlgeschlagen: '+(e?.message||e));return false}}
+async function del(path){try{await DB.doc(path).delete()}catch(e){toast('Löschen fehlgeschlagen: '+(e?.message||e))}}
+
+/* ---------- Abos ---------- */
+function watchMatches(){
+  if(unsubM){unsubM();unsubM=null}
+  S.matches={};S.md=null;
+  if(!S.cur)return;
+  const rid=S.cur;
+  unsubM=DB.collection('rounds/'+rid+'/matches').onSnapshot(s=>{
+    if(rid!==S.cur)return;
+    S.matches={};s.docs.forEach(d=>{S.matches[d.id]={...d.data(),id:d.id}});
+    if(S.md==null||!mds().includes(S.md))S.md=defaultMd();
+    render();
+  },e=>toast('Spiele konnten nicht geladen werden'));
+}
+function pickRound(){
+  const ids=Object.keys(S.rounds);const last=ls('vt-round');
+  let id=ids.includes(last)?last:(myReady&&ids.find(i=>my.rounds?.[i]))||ids[0]||null;
+  if(id!==S.cur){S.cur=id;watchMatches()}
+}
+function setRound(id){S.cur=id;ls('vt-round',id||'');watchMatches();render()}
+
+async function loadNames(){
+  if(!USER||S.local)return;
+  const ids=new Set(Object.keys(S.tips));Object.values(S.rounds).forEach(r=>r.owner&&ids.add(r.owner));if(S.me)ids.add(S.me);
+  const miss=[...ids].filter(i=>!(i in S.names));if(!miss.length)return;
+  miss.forEach(i=>S.names[i]='');
+  try{const ps=await USER.profiles(miss);miss.forEach(i=>S.names[i]=ps?.[i]?.name||'')}catch(e){}
+  render();
+}
+
+async function start(db,user){
+  if(started)return;started=true;
+  DB=db;USER=user;
+  if(!DB){DB=localStore();S.local=true;S.me='ich';S.siteAdmin=true;
+    const n=$('#note');n.hidden=false;n.textContent='Demo-Modus: Der gemeinsame Speicher ist hier nicht erreichbar. Alles bleibt nur in diesem Browser gespeichert.';}
+  else{
+    try{S.me=USER?await USER.id():null}catch(e){}
+    if(!S.me){S.me='gast';}
+    try{S.siteAdmin=!!(USER&&await USER.canEdit())}catch(e){}
+  }
+  DB.collection('rounds').onSnapshot(s=>{
+    S.rounds={};s.docs.forEach(d=>{S.rounds[d.id]={...d.data(),id:d.id}});
+    S.ready=true;if(!S.cur||!S.rounds[S.cur])pickRound();render();loadNames();
+  },e=>{S.ready=true;render();toast('Tipprunden konnten nicht geladen werden')});
+  DB.collection('tips').onSnapshot(s=>{
+    S.tips={};s.docs.forEach(d=>{S.tips[d.id]=d.data()});
+    if(!myReady&&!s.metadata?.fromCache){my=clone(S.tips[S.me]||{rounds:{}});if(!my.rounds)my.rounds={};myReady=true;if(!S.cur||!S.rounds[S.cur])pickRound()}
+    render();loadNames();
+  },e=>toast('Tipps konnten nicht geladen werden'));
+}
+
+/* ---------- Ansicht ---------- */
+function render(){
+  const a=document.activeElement;
+  if(a&&$('#main').contains(a)&&a.matches('input,textarea,select')){pending=true;return}
+  pending=false;
+  renderTop();
+  const m=$('#main');
+  if(!S.ready){m.innerHTML='<div class="empty">Tipprunden werden geladen …</div>';return}
+  if(S.tab==='neu'||!Object.keys(S.rounds).length){m.innerHTML=canCreate()?viewCreate():'<div class="card empty">Noch keine Tipprunde vorhanden. Der Spielleiter legt sie bald an.</div>';return}
+  if(!R()){m.innerHTML='<div class="empty">Tipprunde nicht gefunden.</div>';return}
+  if(!joined()&&S.tab!=='tabelle'){m.innerHTML=viewJoin();return}
+  m.innerHTML=({tipps:viewTips,tabelle:viewTable,uebersicht:viewAll,bonus:viewBonus,admin:viewAdmin}[S.tab]||viewTips)();
+}
+function renderTop(){
+  const ids=Object.values(S.rounds).sort((a,b)=>(a.created||0)-(b.created||0));
+  $('#rsel').innerHTML=(ids.length?`<select id="roundSel" aria-label="Tipprunde wählen">${ids.map(r=>`<option value="${esc(r.id)}"${r.id===S.cur?' selected':''}>${esc(r.name)}</option>`).join('')}</select>`:'')+(window.ONEBET?.links||[]).map(l=>`<a class="acct" href="${esc(l.url)}">${esc(l.label)}</a>`).join('')+(window.ONEBET?.account?`<a class="acct" href="${esc(window.ONEBET.account)}">${esc(window.ONEBET.accountLabel||'Konto')}</a>`:'')+(canCreate()?`<button class="ghost" data-act="tab" data-v="neu">Neue Tipprunde</button>`:'');
+  const tabs=TABS.filter(t=>t[0]!=='admin'||isAdmin());
+  $('#nav').innerHTML=R()&&S.tab!=='neu'?tabs.map(([k,l])=>`<button data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}</button>`).join(''):'';
+}
+function mdBar(){
+  const list=mds();if(!list.length)return'';
+  const i=list.indexOf(S.md);
+  return`<div class="mdbar"><h2>${S.md}. Spieltag</h2>
+  <button class="ghost" data-act="md" data-v="${list[i-1]??''}" ${i<=0?'disabled':''} aria-label="Vorheriger Spieltag">‹</button>
+  <select id="mdSel" aria-label="Spieltag wählen">${list.map(d=>`<option value="${d}"${d===S.md?' selected':''}>${d}. Spieltag</option>`).join('')}</select>
+  <button class="ghost" data-act="md" data-v="${list[i+1]??''}" ${i>=list.length-1?'disabled':''} aria-label="Nächster Spieltag">›</button></div>`;
+}
+const pill=(p,s)=>p==null?'':`<span class="pill ${p===s.e?'p4':p===s.d&&p>0?'p3':p>0?'p2':'p0'}">+${p}</span>`;
+
+function viewCreate(){
+  const first=!Object.keys(S.rounds).length;
+  return`<div class="hero"><div>
+    <h2>${first?'Starte deine Tipprunde':'Neue Tipprunde anlegen'}</h2>
+    <p class="mute">Für Liga, Pokal, EM oder WM: Spiele eintragen, Freunde einladen und bis zum Anpfiff tippen.</p>
+    <ol class="steps"><li><span>1</span>Tipprunde anlegen und Punkteregeln festlegen</li><li><span>2</span>Spieltage und Spiele eintragen, einzeln oder als Liste</li><li><span>3</span>Seite teilen: Mitspieler treten bei und tippen</li><li><span>4</span>Ergebnisse eintragen, die Tabelle rechnet von selbst</li></ol>
+  </div>
+  <form class="card stack-f" id="fCreate">
+    <label>Name der Tipprunde<input id="cName" required maxlength="60" placeholder="z. B. Büro-Tipprunde 2027"></label>
+    <div class="row">
+      <label>Exaktes Ergebnis<input id="cE" type="number" min="0" max="20" value="4" style="width:110px"></label>
+      <label>Tordifferenz<input id="cD" type="number" min="0" max="20" value="3" style="width:110px"></label>
+      <label>Tendenz<input id="cT" type="number" min="0" max="20" value="2" style="width:110px"></label>
+    </div>
+    <p class="small mute" style="margin:0">Bei Unentschieden zählt ein nicht exakter Tipp als Tendenz.</p>
+    <div class="row"><button class="acc" type="submit">Tipprunde anlegen</button>${first?'':'<button type="button" class="ghost" data-act="tab" data-v="tipps">Abbrechen</button>'}</div>
+  </form></div>`;
+}
+function viewJoin(){
+  const r=R(),n=members(S.cur).length;
+  return`<div class="hero"><div><h2>${esc(r.name)}</h2>
+  <p class="mute">${n} ${n===1?'Mitspieler':'Mitspieler'} · angelegt von ${esc(name(r.owner))} · Punkte: ${sc().e} exakt, ${sc().d} Tordifferenz, ${sc().t} Tendenz</p>
+  <div class="row"><button class="acc" data-act="join" ${myReady?'':'disabled'}>Tipprunde beitreten</button><button class="ghost" data-act="tab" data-v="tabelle">Tabelle ansehen</button></div></div></div>`;
+}
+function viewTips(){
+  const s=sc(),t=my.rounds[S.cur]?.t||{};
+  const ms=mlist().filter(m=>m.md===S.md);
+  if(!ms.length)return`<div class="card empty">Noch keine Spiele eingetragen.${isAdmin()?' <br><br><button data-act="tab" data-v="admin">Spiele eintragen</button>':' Der Spielleiter trägt sie bald ein.'}</div>`;
+  const open=ms.filter(m=>!started_(m)).length,tipped=ms.filter(m=>!started_(m)&&t[m.id]).length;
+  let mdp=0;ms.forEach(m=>{const p=pts(t[m.id],m,s);if(p)mdp+=p});
+  return mdBar()+`<p class="small mute" style="margin:-6px 0 12px">${open?`${tipped} von ${open} offenen Spielen getippt. Tipps werden automatisch gespeichert und sind bis zum Anpfiff änderbar.`:'Alle Spiele dieses Spieltags haben begonnen.'} ${ms.some(done)?`Deine Punkte an diesem Spieltag: <b>${mdp}</b>`:''}</p>
+  <div class="card" style="padding:0">${ms.map(m=>{
+    const tp=t[m.id]||[],lk=started_(m),p=pts(tp,m,s);
+    const sc_=i=>lk?`<span class="locked">${tp[i]??'–'}</span>`:`<input type="number" inputmode="numeric" min="0" max="99" data-tip="${esc(m.id)}" data-i="${i}" value="${tp[i]??''}" aria-label="${i?'Tore '+esc(m.away):'Tore '+esc(m.home)}">`;
+    return`<div class="match"><div class="meta">${fmt(m.ko)}${lk&&!done(m)?' · läuft oder wartet auf Ergebnis':''}</div>
+    <div class="team h">${esc(m.home)}</div><div class="score">${sc_(0)}:${sc_(1)}</div><div class="team">${esc(m.away)}</div>
+    <div class="res">${done(m)?`<span class="small mute">Ergebnis</span><b>${m.hg}:${m.ag}</b>${pill(p,s)}`:lk?'<span class="small mute">gesperrt</span>':''}</div></div>`}).join('')}</div>`;
+}
+function viewTable(){
+  const st=standings(S.md),max=Math.max(1,...st.map(x=>x.tot));
+  if(!st.length)return`<div class="card empty">Noch keine Mitspieler.</div>`;
+  let rank=0,prev=null;
+  return(mds().length?mdBar():'<h2 style="font-size:32px;margin-bottom:14px">Tabelle</h2>')+`<div class="table">
+  <div class="trow head"><span>Platz</span><span>Name</span><span class="num s" style="font-size:13px">Spieltag</span><span class="num s" style="font-size:13px">Gesamt</span></div>
+  ${st.map((x,i)=>{if(prev!==x.tot){rank=i+1;prev=x.tot}
+    return`<div class="trow${x.u===S.me?' me':''}"><span class="rank">${rank}</span><div><b>${esc(name(x.u))}</b> <span class="small mute">${x.ex} × exakt${x.bp?` · ${x.bp} Bonus`:''}</span><div class="bar" style="width:${(x.tot/max*100).toFixed(1)}%"></div></div><span class="num s">${x.mdp}</span><span class="num">${x.tot}</span></div>`}).join('')}</div>
+  <p class="small mute">Bei Punktgleichheit entscheidet die Zahl exakter Tipps.</p>`;
+}
+function viewAll(){
+  const s=sc(),ms=mlist().filter(m=>m.md===S.md),mem=members(S.cur);
+  if(!ms.length)return`<div class="card empty">Noch keine Spiele eingetragen.</div>`;
+  const st=standings(S.md);
+  return mdBar()+`<p class="small mute" style="margin:-6px 0 12px">Die Tipps der anderen werden mit dem Anpfiff des jeweiligen Spiels sichtbar.</p>
+  <div class="card scroll" style="padding:0"><table><thead><tr><th>Mitspieler</th>${ms.map(m=>`<th title="${esc(m.home)} – ${esc(m.away)}">${esc(short(m.home))}<br>${esc(short(m.away))}<br><b style="color:var(--ink)">${done(m)?m.hg+':'+m.ag:'–:–'}</b></th>`).join('')}<th>Pkt</th></tr></thead><tbody>
+  ${st.map(x=>{const t=tipsOf(x.u)?.rounds?.[S.cur]?.t||{};return`<tr><td><b>${esc(name(x.u))}</b></td>${ms.map(m=>{const tp=t[m.id];const show=started_(m)||x.u===S.me;const p=pts(tp,m,s);return`<td>${show?(tp?tp[0]+':'+tp[1]:'–'):(tp?'✓':'–')}${show&&p!=null?'<br>'+pill(p,s):''}</td>`}).join('')}<td><b>${x.mdp}</b></td></tr>`}).join('')}
+  </tbody></table></div>`;
+}
+const short=t=>{t=String(t);return t.length>10?t.slice(0,9)+'.':t};
+function viewBonus(){
+  const r=R(),qs=(r.bonus||[]).slice().sort((a,b)=>a.deadline-b.deadline),b=my.rounds[S.cur]?.b||{},mem=members(S.cur);
+  if(!qs.length)return`<div class="card empty">Keine Bonusfragen in dieser Runde.${isAdmin()?'<br><br><button data-act="tab" data-v="admin">Bonusfrage anlegen</button>':''}</div>`;
+  return`<h2 style="font-size:32px;margin-bottom:14px">Bonusfragen</h2><div class="card">${qs.map(q=>{
+    const lk=Date.now()>=q.deadline;
+    return`<div class="q"><h3>${esc(q.q)}</h3><p class="small mute" style="margin:0 0 8px">${+q.points||0} Punkte · Antwort bis ${fmtFull(q.deadline)}${q.answer?` · Lösung: <b style="color:var(--ink)">${esc(q.answer)}</b>`:''}</p>
+    ${lk?`<div class="small">${mem.map(u=>{const a=tipsOf(u)?.rounds?.[S.cur]?.b?.[q.id];const ok=q.answer&&a&&norm(a)===norm(q.answer);return`${esc(name(u))}: <b>${esc(a||'–')}</b>${ok?` <span class="pill p4">+${+q.points||0}</span>`:''}`}).join(' · ')}</div>`
+    :`<div class="row"><input data-bonus="${esc(q.id)}" value="${esc(b[q.id]||'')}" placeholder="Deine Antwort" maxlength="80" style="flex:1"></div>`}</div>`}).join('')}</div>`;
+}
+function viewAdmin(){
+  if(!isAdmin())return`<div class="card empty">Nur der Spielleiter kann diese Runde verwalten.</div>`;
+  const r=R(),s=sc(),ms=mlist(),nextMd=(mds().slice(-1)[0]||0)+(ms.length?0:1);
+  const mdl=mds();
+  return`<div class="grid2">
+  <div class="stack-f">
+    <form class="card stack-f" id="fMatch"><h2 style="font-size:26px">Spiel hinzufügen</h2>
+      <div class="row"><label>Spieltag<input id="mMd" type="number" min="1" max="99" value="${nextMd||1}" style="width:100px"></label><label style="flex:1">Anpfiff<input id="mKo" type="datetime-local" required></label></div>
+      <div class="row"><label style="flex:1">Heim<input id="mH" required maxlength="40"></label><label style="flex:1">Gast<input id="mA" required maxlength="40"></label></div>
+      <div class="row"><button type="submit">Spiel speichern</button></div>
+    </form>
+    <form class="card stack-f" id="fBulk"><h2 style="font-size:26px">Spielplan als Liste einfügen</h2>
+      <p class="small mute" style="margin:0">Eine Zeile pro Spiel: Spieltag; Datum Uhrzeit; Heim; Gast. Trennzeichen Semikolon oder Tab, also direkt aus Excel kopierbar.</p>
+      <textarea id="bulk" placeholder="1;14.08.2027 20:30;FC Musterstadt;SV Beispielhausen&#10;1;15.08.2027 15:30;TSV Nordheim;Eintracht Südfeld"></textarea>
+      <div class="row"><button type="submit">Spiele importieren</button></div>
+    </form>
+    <form class="card stack-f" id="fBonus"><h2 style="font-size:26px">Bonusfrage anlegen</h2>
+      <label>Frage<input id="qQ" required maxlength="120" placeholder="z. B. Wer wird Torschützenkönig?"></label>
+      <div class="row"><label>Punkte<input id="qP" type="number" min="0" max="50" value="5" style="width:100px"></label><label style="flex:1">Antworten bis<input id="qD" type="datetime-local" required></label></div>
+      <div class="row"><button type="submit">Frage speichern</button></div>
+      ${(r.bonus||[]).map(q=>`<div class="adm-m"><div><b>${esc(q.q)}</b><br><span class="small mute">${+q.points||0} Pkt · bis ${fmtFull(q.deadline)}</span></div><input data-qans="${esc(q.id)}" value="${esc(q.answer||'')}" placeholder="Lösung" style="width:140px"><button type="button" class="x" data-act="delq" data-v="${esc(q.id)}" aria-label="Frage löschen">✕</button></div>`).join('')}
+    </form>
+  </div>
+  <div class="stack-f">
+    <div class="card"><h2 style="font-size:26px;margin-bottom:8px">Ergebnisse eintragen</h2>
+      ${ms.length?mdBar()+ms.filter(m=>m.md===S.md).map(m=>`<div class="adm-m"><div><b>${esc(m.home)} – ${esc(m.away)}</b><br><span class="small mute">${fmt(m.ko)}</span></div>
+      <div class="score"><input type="number" min="0" max="99" inputmode="numeric" data-res="${esc(m.id)}" data-i="0" value="${m.hg??''}" aria-label="Tore ${esc(m.home)}">:<input type="number" min="0" max="99" inputmode="numeric" data-res="${esc(m.id)}" data-i="1" value="${m.ag??''}" aria-label="Tore ${esc(m.away)}"></div>
+      <button class="x" data-act="delm" data-v="${esc(m.id)}" aria-label="Spiel löschen">✕</button></div>`).join(''):'<p class="mute">Noch keine Spiele.</p>'}
+    </div>
+    <form class="card stack-f" id="fRound"><h2 style="font-size:26px">Einstellungen</h2>
+      <label>Name<input id="rName" value="${esc(r.name)}" maxlength="60" required></label>
+      <div class="row"><label>Exakt<input id="rE" type="number" min="0" max="20" value="${s.e}" style="width:90px"></label><label>Tordifferenz<input id="rD" type="number" min="0" max="20" value="${s.d}" style="width:90px"></label><label>Tendenz<input id="rT" type="number" min="0" max="20" value="${s.t}" style="width:90px"></label></div>
+      <div class="row"><button type="submit">Speichern</button><button type="button" class="danger" data-act="delround">Runde löschen</button></div>
+      <p class="small mute" style="margin:0">${window.ONEBET?'Mitspieler einladen: Wer mittippen will, braucht ein Benutzerkonto auf dieser Seite.':'Mitspieler einladen: Diese Seite über „Teilen“ freigeben. Wer tippen soll, braucht Schreibrechte.'} ${members(S.cur).length} Mitspieler bisher.</p>
+    </form>
+  </div></div>`;
+}
+
+/* ---------- Eingaben ---------- */
+function parseDate(s){
+  s=s.trim();let m=s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})(?:[ ,T]+(\d{1,2}):(\d{2}))?$/);
+  if(m){let y=+m[3];if(y<100)y+=2000;return new Date(y,+m[2]-1,+m[1],+(m[4]||15),+(m[5]||30)).getTime()}
+  m=s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T]+(\d{1,2}):(\d{2}))?$/);
+  if(m)return new Date(+m[1],+m[2]-1,+m[3],+(m[4]||15),+(m[5]||30)).getTime();
+  return NaN;
+}
+const numOrNull=v=>v===''||v==null?null:Math.max(0,Math.min(99,parseInt(v,10)));
+const confirmState={};
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const act=b.dataset.act,v=b.dataset.v;
+  if(act==='tab'){S.tab=v;if(v!=='neu'&&!R())S.tab='neu';render();return}
+  if(act==='md'){if(v!==''){S.md=+v;render()}return}
+  if(act==='join'){if(!myReady)return;my.rounds[S.cur]={joined:Date.now(),t:{},b:{}};await saveMy();S.tab='tipps';render();toast('Willkommen in der Tipprunde!');return}
+  const r=R();if(!r)return;
+  if(act==='delm'){if(confirmState.m!==v){confirmState.m=v;b.textContent='?';toast('Zum Löschen nochmal tippen');return}confirmState.m=null;await del(`rounds/${S.cur}/matches/${v}`);toast('Spiel gelöscht');return}
+  if(act==='delq'){const nr=clone(r);nr.bonus=(nr.bonus||[]).filter(q=>q.id!==v);delete nr.id;await put('rounds/'+S.cur,nr);return}
+  if(act==='delround'){if(confirmState.r!==S.cur){confirmState.r=S.cur;b.textContent='Wirklich löschen?';return}
+    const rid=S.cur;for(const m of mlist())await del(`rounds/${rid}/matches/${m.id}`);await del('rounds/'+rid);
+    if(myReady&&my.rounds[rid]){delete my.rounds[rid];saveMy()}S.tab='tipps';S.cur=null;pickRound();render();toast('Tipprunde gelöscht');}
+});
+document.addEventListener('change',async e=>{
+  const el=e.target;
+  if(el.id==='roundSel'){setRound(el.value);S.tab='tipps';render();return}
+  if(el.id==='mdSel'){S.md=+el.value;render();return}
+  if(el.dataset.tip){
+    const mid=el.dataset.tip,m=S.matches[mid];if(!m||started_(m)){toast('Das Spiel hat schon begonnen');render();return}
+    const ins=document.querySelectorAll(`[data-tip="${CSS.escape(mid)}"]`),h=numOrNull(ins[0].value),a=numOrNull(ins[1].value);
+    const rr=my.rounds[S.cur]||(my.rounds[S.cur]={joined:Date.now(),t:{},b:{}});rr.t=rr.t||{};
+    if(h==null&&a==null)delete rr.t[mid];else if(h!=null&&a!=null)rr.t[mid]=[h,a];else return;
+    queueSave();return;
+  }
+  if(el.dataset.bonus){
+    const r=R(),q=(r.bonus||[]).find(x=>x.id===el.dataset.bonus);if(!q||Date.now()>=q.deadline){toast('Antwortfrist ist abgelaufen');return}
+    const rr=my.rounds[S.cur];rr.b=rr.b||{};const v=el.value.trim();if(v)rr.b[q.id]=v;else delete rr.b[q.id];queueSave();toast('Antwort gespeichert');return;
+  }
+  if(el.dataset.res){
+    const mid=el.dataset.res,m=S.matches[mid];if(!m)return;
+    const ins=document.querySelectorAll(`[data-res="${CSS.escape(mid)}"]`),h=numOrNull(ins[0].value),a=numOrNull(ins[1].value);
+    if((h==null)!==(a==null))return;
+    const nm={...m,hg:h,ag:a};delete nm.id;await put(`rounds/${S.cur}/matches/${mid}`,nm);toast(h==null?'Ergebnis entfernt':'Ergebnis gespeichert');return;
+  }
+  if(el.dataset.qans){
+    const r=R(),nr=clone(r);delete nr.id;const q=(nr.bonus||[]).find(x=>x.id===el.dataset.qans);if(!q)return;q.answer=el.value.trim();await put('rounds/'+S.cur,nr);toast('Lösung gespeichert');return;
+  }
+});
+document.addEventListener('focusout',()=>{setTimeout(()=>{if(pending)render()},0)});
+document.addEventListener('submit',async e=>{
+  e.preventDefault();const f=e.target,val=id=>f.querySelector('#'+id).value;
+  if(f.id==='fCreate'){
+    if(!myReady){toast('Noch nicht geladen, bitte kurz warten');return}
+    const id=nid(),r={name:val('cName').trim(),owner:S.me,created:Date.now(),scoring:{e:+val('cE')||0,d:+val('cD')||0,t:+val('cT')||0},bonus:[]};
+    if(!r.name)return;
+    if(!await put('rounds/'+id,r))return;
+    my.rounds[id]={joined:Date.now(),t:{},b:{}};saveMy();
+    f.reset();S.tab='admin';setRound(id);toast('Tipprunde angelegt. Jetzt Spiele eintragen.');return;
+  }
+  const r=R();if(!r)return;
+  if(f.id==='fMatch'){
+    const ko=new Date(val('mKo')).getTime();if(!ko){toast('Bitte Anpfiff angeben');return}
+    const m={md:Math.max(1,+val('mMd')||1),ko,home:val('mH').trim(),away:val('mA').trim(),hg:null,ag:null};
+    if(!m.home||!m.away)return;
+    if(await put(`rounds/${S.cur}/matches/${nid()}`,m)){S.md=m.md;f.querySelector('#mH').value='';f.querySelector('#mA').value='';toast('Spiel gespeichert')}
+    return;
+  }
+  if(f.id==='fBulk'){
+    const lines=val('bulk').split(/\r?\n/).map(l=>l.trim()).filter(Boolean);let ok=0,bad=[];
+    for(const[i,l]of lines.entries()){
+      const p=l.split(/\t|;/).map(x=>x.trim());const ko=parseDate(p[1]||'');
+      if(p.length<4||!(+p[0]>0)||isNaN(ko)||!p[2]||!p[3]){bad.push(i+1);continue}
+      if(await put(`rounds/${S.cur}/matches/${nid()}`,{md:+p[0],ko,home:p[2].slice(0,40),away:p[3].slice(0,40),hg:null,ag:null}))ok++;
+    }
+    if(ok)f.querySelector('#bulk').value='';
+    toast(`${ok} Spiele importiert${bad.length?`, Zeile ${bad.join(', ')} nicht lesbar`:''}`);return;
+  }
+  if(f.id==='fBonus'){
+    const d=new Date(val('qD')).getTime();if(!d){toast('Bitte Frist angeben');return}
+    const nr=clone(r);delete nr.id;nr.bonus=[...(nr.bonus||[]),{id:nid(),q:val('qQ').trim(),points:+val('qP')||0,deadline:d,answer:''}];
+    if(await put('rounds/'+S.cur,nr)){f.reset();toast('Bonusfrage gespeichert')}return;
+  }
+  if(f.id==='fRound'){
+    const nr=clone(r);delete nr.id;nr.name=val('rName').trim()||nr.name;nr.scoring={e:+val('rE')||0,d:+val('rD')||0,t:+val('rT')||0};
+    if(await put('rounds/'+S.cur,nr))toast('Einstellungen gespeichert');return;
+  }
+});
+setInterval(()=>{if(S.ready)render()},60000);
+
+/* ---------- Start ---------- */
+if(window.ONEBET){start(wpStore(window.ONEBET),wpUser(window.ONEBET))}
+const fallback=window.ONEBET?null:setTimeout(()=>start(null,null),15000);
+(async()=>{
+  if(window.ONEBET)return;
+  if(!window.claude?.use){clearTimeout(fallback);start(null,null);return}
+  let db=null,user=null;
+  try{[db,user]=await Promise.all([claude.use('db'),claude.use('user')])}catch(e){}
+  clearTimeout(fallback);start(db,user);
+})();
+}
+</script>
+</body>
+</html>

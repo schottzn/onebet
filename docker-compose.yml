@@ -1,0 +1,80 @@
+# onebet: kompletter Webserver auf WordPress-Basis
+# Start:  cp .env.example .env  (Werte anpassen)  &&  docker compose up -d
+services:
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: onebet
+      MARIADB_USER: onebet
+      MARIADB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD in .env setzen}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 30
+
+  wordpress:
+    image: wordpress:6.7-php8.3-apache
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: onebet
+      WORDPRESS_DB_USER: onebet
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_HOME', '${SITE_URL}');
+        define('WP_SITEURL', '${SITE_URL}');
+        if (isset($$_SERVER['HTTP_X_FORWARDED_PROTO']) && $$_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') { $$_SERVER['HTTPS'] = 'on'; }
+    volumes:
+      - wp:/var/www/html
+      - ./wordpress/onebet:/var/www/html/wp-content/plugins/onebet:ro
+      - ./wordpress/onebet-theme:/var/www/html/wp-content/themes/onebet-theme:ro
+
+  # Einmalige Einrichtung: WordPress installieren, onebet aktivieren, Tippspiel als Startseite
+  setup:
+    image: wordpress:cli-php8.3
+    user: "33:33"
+    depends_on:
+      - wordpress
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: onebet
+      WORDPRESS_DB_USER: onebet
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
+      SITE_URL: ${SITE_URL}
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD in .env setzen}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?ADMIN_EMAIL in .env setzen}
+    volumes:
+      - wp:/var/www/html
+      - ./wordpress/onebet:/var/www/html/wp-content/plugins/onebet:ro
+      - ./wordpress/onebet-theme:/var/www/html/wp-content/themes/onebet-theme:ro
+      - ./docker/setup.sh:/setup.sh:ro
+    entrypoint: ["sh", "/setup.sh"]
+    restart: "no"
+
+  # Webserver davor, holt bei echter Domain automatisch ein HTTPS-Zertifikat
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    depends_on:
+      - wordpress
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+volumes:
+  db:
+  wp:
+  caddy:
