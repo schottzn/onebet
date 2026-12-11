@@ -2,7 +2,7 @@
 /**
  * Plugin Name: onebet Tipprunde
  * Description: Fußball-Tippspiel mit Tipprunden, Tipps bis Anpfiff, Tabelle und Bonusfragen. Alle Daten liegen in eigenen Tabellen der WordPress-Datenbank. Legt beim Aktivieren die Seiten der onebet-Webseite an.
- * Version: 2.0.0
+ * Version: 2.0.1
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
@@ -13,14 +13,17 @@ if (!defined('ABSPATH')) {
 	exit;
 }
 
-define('ONEBET_VERSION', '2.0.0');
-define('ONEBET_DB_VERSION', '2.0.0');
+define('ONEBET_VERSION', '2.0.1');
+define('ONEBET_DB_VERSION', '2.0.1');
 define('ONEBET_DIR', plugin_dir_path(__FILE__));
 define('ONEBET_TEMPLATE', 'onebet-tippspiel.php');
 
 require_once ONEBET_DIR . 'includes/db.php';
 require_once ONEBET_DIR . 'includes/api.php';
 require_once ONEBET_DIR . 'includes/setup.php';
+if (defined('WP_CLI') && WP_CLI) {
+	require_once ONEBET_DIR . 'includes/cli.php';
+}
 
 /* ---------- Installation und Update ---------- */
 

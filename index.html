@@ -140,7 +140,8 @@ function startWp(cfg){
   const url=(ep,q)=>ep+(cfg.rest.includes('?')?'&':'?')+q;
   async function load(){
     clearTimeout(timer);timer=setTimeout(load,document.hidden?60000:20000);
-    let st;try{st=await api('GET',url('state','round='+encodeURIComponent(S.cur||ls('vt-round')||'')))}catch(e){S.ready=true;render();toast('Laden fehlgeschlagen: '+e.message);return}
+    let st;try{st=await api('GET',url('state','round='+encodeURIComponent(S.cur||ls('vt-round')||'')))}catch(e){S.ready=true;S.loadErr=e.message;render();toast('Laden fehlgeschlagen: '+e.message);return}
+    S.loadErr=null;
     S.rounds={};st.rounds.forEach(r=>{S.rounds[r.id]={...r}});
     const want=S.cur||ls('vt-round');
     if(!st.round||st.round.id!==want){
@@ -297,9 +298,9 @@ function render(){
   renderTop();
   const m=$('#main');
   if(!S.ready){m.innerHTML='<div class="empty">Tipprunden werden geladen …</div>';return}
+  if(S.loadErr&&!Object.keys(S.rounds).length){m.innerHTML=`<div class="card empty">Die Tipprunden konnten nicht geladen werden.<br><span class="small">${esc(S.loadErr)}</span></div>`;return}
   if(S.tab==='neu'||!Object.keys(S.rounds).length){m.innerHTML=canCreate()?viewCreate():'<div class="card empty">Noch keine Tipprunde vorhanden. Der Spielleiter legt sie bald an.</div>';return}
   if(!R()){m.innerHTML='<div class="empty">Tipprunde nicht gefunden.</div>';return}
-  if(!joined()&&S.tab!=='tabelle'){m.innerHTML=viewJoin();return}
   m.innerHTML=({tipps:viewTips,tabelle:viewTable,uebersicht:viewAll,bonus:viewBonus,admin:viewAdmin}[S.tab]||viewTips)();
 }
 function renderTop(){
@@ -342,15 +343,20 @@ function viewJoin(){
   <p class="mute">${n} ${n===1?'Mitspieler':'Mitspieler'} · angelegt von ${esc(name(r.owner))} · Punkte: ${sc().e} exakt, ${sc().d} Tordifferenz, ${sc().t} Tendenz</p>
   <div class="row"><button class="acc" data-act="join" ${myReady?'':'disabled'}>Tipprunde beitreten</button><button class="ghost" data-act="tab" data-v="tabelle">Tabelle ansehen</button></div></div></div>`;
 }
+function joinBar(){
+  if(joined())return'';
+  const r=R(),n=members(S.cur).length;
+  return`<div class="card row" style="margin-bottom:16px;justify-content:space-between;align-items:center"><div><b>Du spielst in „${esc(r.name)}“ noch nicht mit.</b><br><span class="small mute">${n} Mitspieler · Punkte: ${sc().e} exakt, ${sc().d} Tordifferenz, ${sc().t} Tendenz</span></div><button class="acc" data-act="join" ${myReady?'':'disabled'}>Tipprunde beitreten</button></div>`;
+}
 function viewTips(){
-  const s=sc(),t=my.rounds[S.cur]?.t||{};
+  const s=sc(),t=(myReady&&my.rounds?.[S.cur]?.t)||{},canTip=joined();
   const ms=mlist().filter(m=>m.md===S.md);
-  if(!ms.length)return`<div class="card empty">Noch keine Spiele eingetragen.${isAdmin()?' <br><br><button data-act="tab" data-v="admin">Spiele eintragen</button>':' Der Spielleiter trägt sie bald ein.'}</div>`;
+  if(!ms.length)return joinBar()+`<div class="card empty">Noch keine Spiele eingetragen.${isAdmin()?' <br><br><button data-act="tab" data-v="admin">Spiele eintragen</button>':' Der Spielleiter trägt sie bald ein.'}</div>`;
   const open=ms.filter(m=>!started_(m)).length,tipped=ms.filter(m=>!started_(m)&&t[m.id]).length;
   let mdp=0;ms.forEach(m=>{const p=pts(t[m.id],m,s);if(p)mdp+=p});
-  return mdBar()+`<p class="small mute" style="margin:-6px 0 12px">${open?`${tipped} von ${open} offenen Spielen getippt. Tipps werden automatisch gespeichert und sind bis zum Anpfiff änderbar.`:'Alle Spiele dieses Spieltags haben begonnen.'} ${ms.some(done)?`Deine Punkte an diesem Spieltag: <b>${mdp}</b>`:''}</p>
+  return joinBar()+mdBar()+`<p class="small mute" style="margin:-6px 0 12px">${open?`${tipped} von ${open} offenen Spielen getippt. Tipps werden automatisch gespeichert und sind bis zum Anpfiff änderbar.`:'Alle Spiele dieses Spieltags haben begonnen.'} ${ms.some(done)?`Deine Punkte an diesem Spieltag: <b>${mdp}</b>`:''}</p>
   <div class="card" style="padding:0">${ms.map(m=>{
-    const tp=t[m.id]||[],lk=started_(m),p=pts(tp,m,s);
+    const tp=t[m.id]||[],lk=started_(m)||!canTip,p=pts(tp,m,s);
     const sc_=i=>lk?`<span class="locked">${tp[i]??'–'}</span>`:`<input type="number" inputmode="numeric" min="0" max="99" data-tip="${esc(m.id)}" data-i="${i}" value="${tp[i]??''}" aria-label="${i?'Tore '+esc(m.away):'Tore '+esc(m.home)}">`;
     return`<div class="match"><div class="meta">${fmt(m.ko)}${lk&&!done(m)?(live(m)?' · läuft':' · läuft oder wartet auf Ergebnis'):''}${odds(m)}</div>
     <div class="team h">${esc(m.home)}</div><div class="score">${sc_(0)}:${sc_(1)}</div><div class="team">${esc(m.away)}</div>
@@ -377,13 +383,14 @@ function viewAll(){
 }
 const short=t=>{t=String(t);return t.length>10?t.slice(0,9)+'.':t};
 function viewBonus(){
-  const r=R(),qs=(r.bonus||[]).slice().sort((a,b)=>a.deadline-b.deadline),b=my.rounds[S.cur]?.b||{},mem=members(S.cur);
+  const r=R(),qs=(r.bonus||[]).slice().sort((a,b)=>a.deadline-b.deadline),b=(myReady&&my.rounds?.[S.cur]?.b)||{},mem=members(S.cur);
   if(!qs.length)return`<div class="card empty">Keine Bonusfragen in dieser Runde.${isAdmin()?'<br><br><button data-act="tab" data-v="admin">Bonusfrage anlegen</button>':''}</div>`;
   return`<h2 style="font-size:32px;margin-bottom:14px">Bonusfragen</h2><div class="card">${qs.map(q=>{
     const lk=Date.now()>=q.deadline;
     return`<div class="q"><h3>${esc(q.q)}</h3><p class="small mute" style="margin:0 0 8px">${+q.points||0} Punkte · Antwort bis ${fmtFull(q.deadline)}${q.answer?` · Lösung: <b style="color:var(--ink)">${esc(q.answer)}</b>`:''}</p>
     ${lk?`<div class="small">${mem.map(u=>{const a=tipsOf(u)?.rounds?.[S.cur]?.b?.[q.id];const ok=q.answer&&a&&norm(a)===norm(q.answer);return`${esc(name(u))}: <b>${esc(a||'–')}</b>${ok?` <span class="pill p4">+${+q.points||0}</span>`:''}`}).join(' · ')}</div>`
-    :`<div class="row"><input data-bonus="${esc(q.id)}" value="${esc(b[q.id]||'')}" placeholder="Deine Antwort" maxlength="80" style="flex:1"></div>`}</div>`}).join('')}</div>`;
+    
+    :!joined()?'<p class="small mute">Zum Antworten erst der Tipprunde beitreten.</p>':`<div class="row"><input data-bonus="${esc(q.id)}" value="${esc(b[q.id]||'')}" placeholder="Deine Antwort" maxlength="80" style="flex:1"></div>`}</div>`}).join('')}</div>`;
 }
 function viewAdmin(){
   if(!isAdmin())return`<div class="card empty">Nur der Spielleiter kann diese Runde verwalten.</div>`;

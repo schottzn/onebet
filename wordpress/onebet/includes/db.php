@@ -120,6 +120,10 @@ function onebet_db_upgrade() {
 	) $c;");
 
 	onebet_migrate_v1();
+
+	// Wer eine Runde angelegt hat, spielt in ihr mit (betrifft u. a. vom Liga-Import angelegte Runden aus 1.x)
+	$wpdb->query('INSERT IGNORE INTO ' . onebet_t('members') . ' (round_id, user_id, joined_at) SELECT id, owner_id, created_at FROM ' . onebet_t('rounds') . ' WHERE owner_id > 0');
+
 	update_option('onebet_db_version', ONEBET_DB_VERSION);
 }
 
