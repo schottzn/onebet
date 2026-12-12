@@ -136,9 +136,40 @@ function onebet_db_upgrade() {
 			}
 		}
 	}
+	// Liga einer Runde aus Spielen oder Rundennamen ableiten, wenn sie noch fehlt
+	onebet_fill_leagues();
 	$wpdb->query('UPDATE ' . onebet_t('matches') . ' m JOIN ' . onebet_t('rounds') . " r ON r.id = m.round_id SET m.league = r.league WHERE (m.league IS NULL OR m.league = '') AND r.league IS NOT NULL AND r.league <> ''");
 
 	update_option('onebet_db_version', ONEBET_DB_VERSION);
+}
+
+/** Runden ohne Liga: häufigste Liga ihrer Spiele, sonst Rundenname ohne Saison (z. B. „1. Fußball-Bundesliga 2026/27“). */
+function onebet_fill_leagues() {
+	global $wpdb;
+	$strip = function ($v) {
+		return trim(preg_replace('#\s*\(?\d{4}(\s*[/-]\s*\d{2,4})?\)?\s*$#u', '', (string) $v));
+	};
+	$rows = $wpdb->get_results('SELECT id, name, league FROM ' . onebet_t('rounds'), ARRAY_A);
+	$n    = 0;
+	foreach ($rows as $r) {
+		if ((string) $r['league'] !== '') {
+			// Saison gehört nicht zur Liga: „2. Fußball-Bundesliga 2026/2027“ → „2. Fußball-Bundesliga“
+			$clean = $strip($r['league']);
+			if ($clean !== '' && $clean !== $r['league']) {
+				$wpdb->update(onebet_t('rounds'), array('league' => $clean), array('id' => $r['id']));
+				$wpdb->update(onebet_t('matches'), array('league' => $clean), array('round_id' => $r['id'], 'league' => $r['league']));
+				$n++;
+			}
+			continue;
+		}
+		$lg = $wpdb->get_var($wpdb->prepare('SELECT league FROM ' . onebet_t('matches') . " WHERE round_id = %s AND league IS NOT NULL AND league <> '' GROUP BY league ORDER BY COUNT(*) DESC LIMIT 1", $r['id']));
+		$lg = $strip($lg ?: $r['name']);
+		if ($lg !== '') {
+			$wpdb->update(onebet_t('rounds'), array('league' => mb_substr($lg, 0, 80)), array('id' => $r['id']));
+			$n++;
+		}
+	}
+	return $n;
 }
 
 function onebet_league_in($v) {

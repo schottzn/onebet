@@ -1,6 +1,7 @@
 <?php
 /**
- * WP-CLI: wp onebet check [--as=<id|login>]  Datenbank und Schnittstelle prüfen
+ * WP-CLI: wp onebet league [<runde> <liga>]       Ligen ergänzen und anzeigen bzw. setzen
+ *         wp onebet check [--as=<id|login>]  Datenbank und Schnittstelle prüfen
  *         wp onebet join <runde|all> <user>      Benutzer in Runde(n) eintragen
  */
 if (!defined('ABSPATH')) {
@@ -45,6 +46,27 @@ WP_CLI::add_command('onebet check', function ($args, $assoc) {
 			round(strlen(wp_json_encode($data)) / 1024)));
 	}
 	WP_CLI::log('REST-Adresse für die App: ' . rest_url('onebet/v2/'));
+});
+
+WP_CLI::add_command('onebet league', function ($args, $assoc) {
+	global $wpdb;
+	if (!$args) {
+		// Ohne Angaben: fehlende Ligen ergänzen und auflisten
+		$n = onebet_fill_leagues();
+		$wpdb->query('UPDATE ' . onebet_t('matches') . ' m JOIN ' . onebet_t('rounds') . " r ON r.id = m.round_id SET m.league = r.league WHERE (m.league IS NULL OR m.league = '') AND r.league IS NOT NULL AND r.league <> ''");
+		WP_CLI::log("$n Runden ergänzt.");
+		foreach (onebet_rounds_all() as $r) {
+			WP_CLI::log(sprintf('  %s  %-40s  Liga: %s', $r['id'], $r['name'], $r['league'] ?: '–'));
+		}
+		return;
+	}
+	list($round, $league) = $args + array('', '');
+	if (!onebet_round_get($round)) {
+		WP_CLI::error('Runde nicht gefunden.');
+	}
+	onebet_round_save($round, array('league' => $league));
+	$wpdb->update(onebet_t('matches'), array('league' => onebet_league_in($league)), array('round_id' => $round));
+	WP_CLI::success("Liga von $round: " . ($league ?: '–'));
 });
 
 WP_CLI::add_command('onebet join', function ($args) {
